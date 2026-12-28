@@ -1,7 +1,9 @@
 import {Store} from './lib/store.mjs'
 import {dialogEntry,acceptEntry} from './lib/dialog.mjs'
 import {Demo,populate,subfolder} from './lib/local.mjs'
-import {isCallback,connect,getClient,openDisk,testWrite,redirect} from './connection.mjs'
+import {isCallback,connect,openDisk,testWrite,redirect} from './connection.mjs'
+import {probe} from './lib/probe.mjs'
+import {awaitingPair,completePair,parsePair,setupPair,cancelPair} from './lib/pair.mjs'
 import {togglePush,pushStatus} from './lib/notifications.mjs'
 import {esc,icon,btn,ib,link,statuses,priorities,owners,sections,options,dateTime,empty,taskRow,events,attention,dashboard,today,dot} from './views.mjs'
 
@@ -11,7 +13,7 @@ let adapter,db,toastTimer,busy=false,formAction
 const id=()=>crypto.randomUUID()
 const task=v=>db.state.tasks.find(t=>t.id===v)
 const project=v=>db.state.projects.find(p=>p.id===v)
-const render=()=>{app.innerHTML=dashboard(db.state,ui)}
+const render=()=>{if(db)app.innerHTML=dashboard(db.state,ui)}
 function toast(msg,permanent=false){
  clearTimeout(toastTimer)
  $('#toasts').textContent=msg
@@ -30,7 +32,7 @@ function failure(e){
  const msg=e.message||'Не удалось выполнить операцию.'
  if(modal.open)$('#error').textContent=msg
  else toast(msg)
- if(e.retryable||e.status===0||e.status===401){ui.failed='Синхронизация не подтверждена. '+msg;render()}
+ if(db&&(e.retryable||e.status===0||e.status===401)){ui.failed='Синхронизация не подтверждена. '+msg;render()}
 }
 async function guarded(action,label=''){
  if(busy)return
@@ -133,17 +135,53 @@ function search(){
   $('#found').innerHTML=q?(results.slice(0,25).join('')+db.state.events.filter(e=>e.kind==='event'&&match(e)).slice(0,15).map(e=>events([e],db.state)).join('')||empty('Нет совпадений','Search')):''
  }
 }
-function login(error=''){
+function login(){
  show('Подключить Яндекс Диск','<p>Данные будут храниться в личной папке приложения. Демонстрационные записи останутся в этой вкладке.</p>'+
- (error?'<p class="late">'+esc(error)+'</p>':'')+
- field('client','Client ID приложения Яндекса',getClient(),'text','required autocomplete="off" placeholder="Открытый идентификатор приложения"')+
- '<details '+(!getClient()?'open':'')+'><summary>Как получить Client ID</summary><ol><li><a class="textlink" rel="noopener noreferrer" target="_blank" href="https://oauth.yandex.ru/client/new/">Создать приложение Яндекса '+icon('ExternalLink',14)+'</a> для авторизации пользователей.</li><li>Выбрать «Веб-сервисы» и указать Redirect URI <code>'+esc(redirect)+'</code></li><li>Разрешить доступ только к папке приложения <code>cloud_api:disk.app_folder</code></li><li>Скопировать сюда открытый Client ID. Пароль, секрет и токен вводить сюда нельзя.</li></ol></details>'+
- '<p>После перезагрузки потребуется повторный вход через Яндекс ID.</p>',
- async d=>{await connect(d.client.trim())},'Войти через Яндекс ID')
+ '<p>Для синхронизации войдите в тот же аккаунт Яндекса на каждом устройстве.</p>',
+ async()=>{await connect()},'Войти через Яндекс ID')
+}
+function pair(){
+ show('Подключить исполнителя','<p>Создайте запрос командой pair-start на своём сервере. Токен откроет этому устройству всю папку MasterApp, включая копии. Не принимайте запросы от других людей.</p>'+
+  '<label>Запрос исполнителя<textarea rows="3" name="request" required autocomplete="off" spellcheck="false" maxlength="2200"></textarea></label>',
+  async data=>{
+   const text=data.request.trim()
+   const {id}=parsePair(text)
+   toast('')
+   show('Проверьте устройство','<p>Сверьте номер устройства в терминале. Яндекс запросит отдельное разрешение для фоновых операций.</p><code>'+esc(id)+'</code>'+
+    '<p>Устройство сможет читать и изменять все файлы в папке приложения. Используйте тот же аккаунт Яндекса, что на сайте.</p>',
+    async()=>setupPair(text,redirect),'Перейти в Яндекс ID')
+  },'Сверить номер')
+}
+function receipt({id,receipt}){
+ app.innerHTML='<div class="welcome"><section><div class="signin paired"><h1>Ответ для исполнителя</h1>'+
+ '<p>Передайте эту зашифрованную строку команде pair-finish на устройстве '+esc(id.slice(0,8))+'. После подтверждения в терминале вернитесь на сайт.</p>'+
+ '<label>Зашифрованный ответ<textarea readonly rows="6" spellcheck="false">'+esc(receipt)+'</textarea></label>'+
+ btn('signin','Вернуться в Мастер-апп','primary')+'</div></section></div>'
+}
+function welcome(error=''){
+ document.title='Мастер-апп · Вход'
+ app.innerHTML='<div class="welcome"><section><div class="vista"></div><div class="signin">'+
+ '<div class="brand"><img src="./mark.svg" width="40" height="40" alt="">Мастер-апп</div>'+
+ '<h1>Ваши задачи и проекты</h1><p>Войдите, чтобы открыть личные задачи, поручения dot и журнал работы на всех устройствах.</p>'+
+ (error?'<p role="alert" class="late">'+esc(error)+'</p>':'')+
+ btn('signin','<span class="ya" aria-hidden="true">Я</span>Войти через Яндекс ID','primary')+
+ btn('demo','Открыть демоверсию'+icon('ArrowRight',16),'textlink')+
+ '<small>'+icon('LockKeyhole',15)+'Доступ только к папке MasterApp на Яндекс Диске</small></div></section></div>'
+}
+function confirmProbe(){
+ show('Проверка синхронизации','<p>В отдельной папке checks на Диске будут созданы два тестовых проекта и одна задача. Два клиента этой вкладки проверят срок, завершение, резервную копию и восстановление.</p><p>Тестовые файлы останутся в папке проверки. Рабочие записи сохранятся без изменений.</p>',
+  async()=>{
+   const start=performance.now()
+   const result=await probe(adapter,label=>{$('#error').textContent=label+'…'})
+   toast('')
+   show('Проверка пройдена','<p>Одна задача в двух проектах. Сверено событий — '+result.count+'. Копия восстановлена в тестовой папке.</p>'+
+    '<div>'+result.measurements.map(m=>'<div class="kv"><span>'+esc(m.label)+'</span><b>'+m.ms+' мс</b></div>').join('')+'</div>'+
+    '<strong>Общее время — '+((performance.now()-start)/1000).toFixed(1)+' с</strong><code>app:/'+esc(result.folder)+'</code>')
+  },'Начать проверку')
 }
 async function serviceInfo(){
  const read=async path=>{try{return JSON.parse(await adapter.read(path))}catch(e){if(e.status===404)return null;throw e}}
- try{ui.backups=await db.backups(ui.backupLimit);ui.backupError=false}
+ try{ui.backups=await db.backups(ui.backupLimit);ui.backupWarnings=db.backupWarnings.length;ui.backupError=false}
  catch{ui.backupError=true;ui.backups=null}
  if(ui.live){
   try{
@@ -155,7 +193,7 @@ async function serviceInfo(){
  if(ui.page==='service')render()
 }
 async function sync(){
- try{await db.refresh();ui.read=new Date();ui.failed=''}
+ try{if(ui.recovery)await db.init();else await db.refresh();ui.recovery=false;ui.read=new Date();ui.failed=''}
  catch(e){ui.failed=e.message;throw e}
  finally{render()}
  if(ui.page==='service')await serviceInfo()
@@ -205,8 +243,10 @@ const actions={
  history:v=>show('История задачи',btn('addEvent',icon('Plus')+'Добавить запись','outline',v)+events(db.state.events.filter(e=>e.taskId===v),db.state)),
  search,conflict,receive,
  alerts:()=>show('Требует внимания',attention(db.state,ui,true).html),
- connect:()=>login(),
- logout:()=>location.replace(redirect),
+ connect:()=>login(),probe:confirmProbe,pair,
+ signin:()=>guarded(async()=>{cancelPair();await connect()},'Переход к Яндекс ID…'),
+ demo:()=>{sessionStorage.setItem('masterapp.mode','demo');sessionStorage.removeItem('masterapp.target');location.replace(redirect)},
+ logout:()=>{sessionStorage.removeItem('masterapp.mode');sessionStorage.removeItem('masterapp.target');location.replace(redirect)},
  toggle:v=>quick('task',task(v),{status:task(v).status==='done'?'todo':'done'}),
  archive:v=>{const [kind,key]=v.split('/'),record=kind==='task'?task(key):project(key);quick(kind,record,{archived:!record.archived})},
  flag:v=>show('Приоритет задачи',select('priority','Приоритет',priorities,task(v).priority),saveForm('task',v,task(v))),
@@ -234,11 +274,12 @@ const actions={
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-act]')
  if(!b||busy)return
+ if(ui.recovery&&!['close','logout','connect','refresh','older','verify','checkDisk','probe'].includes(b.dataset.act))return
  try{actions[b.dataset.act](b.dataset.value||'')}catch(error){failure(error)}
 })
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape')document.body.classList.remove('menu')
- if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();if(!modal.open&&!busy)search()}
+ if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();if(db&&!ui.recovery&&!modal.open&&!busy)search()}
 })
 app.onchange=e=>{if(['filter','projectFilter'].includes(e.target.id)){ui[e.target.id]=e.target.value;render()}}
 function route(){
@@ -253,25 +294,38 @@ function route(){
  else toast('Задача недоступна')
 }
 async function start(){
- let error
+ const mode=sessionStorage.getItem('masterapp.mode')
  if(isCallback()){
+  if(awaitingPair()){
+   try{return receipt(await completePair(redirect))}
+   catch(e){return welcome(e.message)}
+  }
   try{
    adapter=await openDisk()
-   db=new Store(adapter)
-   await db.init()
-   ui.live=true
-  }catch(e){error=e.message}
- }
- if(!ui.live){
+  }catch(e){sessionStorage.removeItem('masterapp.mode');return welcome(e.message)}
+  ui.live=true
+  sessionStorage.setItem('masterapp.mode','disk')
+  db=new Store(adapter)
+  try{await db.init()}
+  catch(e){ui.recovery=true;ui.failed='Не удалось открыть рабочий журнал. '+e.message}
+ }else if(mode==='disk' && performance.getEntriesByType('navigation')[0]?.type==='reload'){
+  cancelPair()
+  sessionStorage.removeItem('masterapp.mode')
+  return connect().catch(e=>welcome(e.message))
+ }else if(mode==='demo'&&!location.hash.startsWith('#task/')){
   adapter=new Demo()
   db=new Store(adapter)
   await db.init()
   await populate(db)
+ }else{
+  cancelPair()
+  const key=location.hash.match(/^#task\/([\w-]+)$/)?.[1]
+  if(key){sessionStorage.setItem('masterapp.target',key);history.replaceState(null,'',location.pathname)}
+  return welcome()
  }
- ui.read=new Date()
- go('home')
- if(error)login(error)
- else route()
+ if(!ui.recovery)ui.read=new Date()
+ go(ui.recovery?'service':'home')
+ if(!ui.recovery)route()
  window.addEventListener('hashchange',route)
  if(ui.live){
   const check=()=>{if(!document.hidden&&!modal.open&&!busy&&Date.now()-ui.read>30000)sync().catch(failure)}

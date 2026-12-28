@@ -119,26 +119,34 @@ function service(state,ui){
  const h=ui.health||{},p=ui.push||{}
  const last=state.events.find(e=>e.author==='dot')
  const disk=ui.live
+ const copies='<section class="panel">'+title('Резервные копии',icon('Database'))+
+ '<p>'+(ui.backupError?'Список копий недоступен':ui.backups===null?'Проверка списка…':ui.backups.length?'Последняя копия от '+dateTime(ui.backups[0].createdAt):'Подтверждённых копий пока нет')+'</p>'+
+ (ui.backupWarnings?'<p class="late">Пропущены повреждённые отметки копий — '+ui.backupWarnings+'.</p>':'')+
+ (ui.manualBackupError?'<p class="late">'+esc(ui.manualBackupError)+'</p>':'')+
+ (ui.recovery?'':btn('backup',icon('CloudUpload')+'Создать копию','outline'))+
+ (ui.backups||[]).map(b=>btn('verify',icon('FileCheck2')+dateTime(b.createdAt)+icon('ChevronRight',15),'backupline',b.name,'Проверить копию от '+dateTime(b.createdAt))).join('')+
+ ((ui.backups?.length===ui.backupLimit)?btn('older','Показать ещё','more'):'')+'</section>'
+ if(ui.recovery)return '<div class="grid service"><section class="panel">'+title('Восстановление')+
+ '<p>Запись в рабочий журнал приостановлена. Повторите чтение или выберите копию для проверки и восстановления в отдельную папку.</p>'+
+ btn('logout','Выйти','outline')+'</section>'+copies+'</div>'
  return '<div class="grid service"><section class="panel">'+title('Хранилище',ib('refresh','RefreshCw','Синхронизировать'))+
  '<p>'+(disk?'Папка приложения на Яндекс Диске.':'Демонстрационные данные этой вкладки. Здесь нельзя хранить личные записи.')+'</p>'+
  keyVal('Последнее чтение',dateTime(ui.read))+keyVal('Последняя запись в сеансе',dateTime(ui.write))+
  keyVal('Событие от dot',dateTime(last?.recordedAt))+
  keyVal('Часовой пояс',state.settings.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone)+
- '<div class="actions">'+(disk?btn('checkDisk','Проверить запись и чтение','outline')+btn('logout','Выйти','outline'):btn('connect','Подключить Диск','primary'))+btn('zone','Часовой пояс','outline')+'</div></section>'+
- '<section class="panel">'+title('Резервные копии',icon('Database'))+
- '<p>'+(ui.backupError?'Список копий недоступен':ui.backups===null?'Проверка списка…':ui.backups.length?'Последняя копия от '+dateTime(ui.backups[0].createdAt):'Подтверждённых копий пока нет')+'</p>'+
- (ui.manualBackupError?'<p class="late">'+esc(ui.manualBackupError)+'</p>':'')+btn('backup',icon('CloudUpload')+'Создать копию','outline')+
- (ui.backups||[]).map(b=>btn('verify',icon('FileCheck2')+dateTime(b.createdAt)+icon('ChevronRight',15),'backupline',b.name,'Проверить копию от '+dateTime(b.createdAt))).join('')+
- ((ui.backups?.length===ui.backupLimit)?btn('older','Показать ещё','more'):'')+'</section>'+
+ '<div class="actions">'+(disk?btn('checkDisk','Проверить запись и чтение','outline')+btn('probe','Проверить синхронизацию','outline')+btn('logout','Выйти','outline'):btn('connect','Подключить Диск','primary'))+btn('zone','Часовой пояс','outline')+'</div></section>'+copies+
  '<section class="panel">'+title('Фоновые операции',icon('Activity'))+
  '<p>Копирование и рассылка зависят от доступности настроенного компьютера.</p>'+
  keyVal('Последний отчёт',dateTime(h.lastRunAt))+keyVal('Попытка копирования',dateTime(h.lastBackupAttemptAt))+keyVal('Последнее восстановление',dateTime(h.lastRestoreAt))+
+ (disk?'<div class="actions">'+btn('pair','Подключить исполнителя','outline')+'</div>':'')+
  (h.error?'<p class="late">'+esc(h.error)+'</p>':'')+'</section>'+
  '<section class="panel">'+title('Push-уведомления',icon('Bell'))+'<p>Только сроки, вопросы dot и ошибки, требующие внимания. Текст задачи скрыт.</p><p>'+
  (!disk?'Доступно после подключения Диска.':esc(p.reason||(p.supported?(p.enabled?'Включены на этом устройстве':'Выключены на этом устройстве'):'Проверка доступности…')))+'</p>'+
  (disk&&p.supported?btn('push',p.enabled?'Отключить':'Включить','outline'):'')+'</section></div>'
 }
 export function dashboard(state,ui){
+ if(ui.recovery)return '<main class="recovery"><header><h1>Состояние сервиса</h1></header><div class="warning">'+esc(ui.failed)+
+ btn('refresh','Повторить','textlink')+btn('connect','Войти заново','textlink')+'</div><article>'+service(state,ui)+'</article></main>'
  const active=state.tasks.filter(open),alerts=attention(state,ui)
  const page=ui.page
  const action=page==='projects'&&!ui.project?['addProject','Новый проект']:page==='log'?['addEvent','Добавить запись']:page==='service'?['refresh','Обновить']:['addTask','Новая задача']
