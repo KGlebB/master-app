@@ -655,6 +655,10 @@ async function start(){
   calendar.onMinute()
  },1000)
  if(ui.live){
+  // Refresh an existing notification handler without requesting push permission.
+  navigator.serviceWorker?.getRegistration?.(redirect).then(reg=>{
+   if(reg?.scope===redirect)return reg.update()
+  }).catch(()=>{})
   const check=()=>{if(!document.hidden&&!modal.open&&!busy&&Date.now()-ui.read>30000)sync().catch(failure)}
   document.addEventListener('visibilitychange',()=>{
    if(!document.hidden&&!modal.open&&!busy&&(ui.health?.clore||ui.health?.resources)){

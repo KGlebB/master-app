@@ -6,11 +6,13 @@ self.addEventListener('push', event => {
   const id = typeof payload?.id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(payload.id) ? payload.id : '';
   const taskId = typeof payload?.taskId === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(payload.taskId)
     ? payload.taskId : '';
-  const revision = payload?.kind === 'pskgu' && typeof payload.revision === 'string' &&
+  const probe = payload?.kind === 'pskgu-test' && /^probe-\d{13}-[a-f0-9]{12}$/.test(payload.revision);
+  const revision = (probe || payload?.kind === 'pskgu') && typeof payload.revision === 'string' &&
     /^[a-zA-Z0-9_-]{1,128}$/.test(payload.revision) ? payload.revision : '';
   const count = Number.isSafeInteger(payload?.count) && payload.count > 0 ? ' Изменений — ' + payload.count + '.' : '';
   event.waitUntil(self.registration.showNotification('Мастер-апп', {
-    body: revision ? 'Обновилось расписание ПсковГУ.' + count + ' Откройте календарь для просмотра.' : 'Есть событие, требующее внимания.',
+    body: probe ? 'Проверка уведомлений календаря. Откройте тестовую сводку. Расписание сохранено без изменений.' :
+      revision ? 'Обновилось расписание ПсковГУ.' + count + ' Откройте календарь для просмотра.' : 'Есть событие, требующее внимания.',
     tag: 'master-app-' + (id || taskId || 'notice'),
     data: revision ? { revision } : { taskId },
     lang: 'ru',

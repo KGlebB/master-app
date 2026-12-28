@@ -254,6 +254,13 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
    action('calKeep','Оставить показания',id,'Timer','textlink'))
  }
  function changes(revision){
+  const probe=/^probe-(\d{13})-[a-f0-9]{12}$/.exec(revision||'')
+  if(probe)return show('Проверка уведомлений календаря',
+   '<p>Тестовая сводка открылась на этом устройстве. Данные календаря сохранены без изменений.</p>'+
+   label('Отправлено',stamp(Number(probe[1]),zone()))+
+   '<section class="cdlg-lesson"><strong>Учебный пример · перенос занятия</strong>'+
+   '<p>Было 10:00–11:30</p><p>Стало 12:00–13:30</p></section>'+
+   buttons(action('calChanges','Изменения расписания','','History'),action('close','К календарю','','CalendarDays','primary')))
   const rows=revision?cal.changes.filter(r=>r.id===revision):cal.changes
   const source=rows.map(change=>{
    const items=change.items.map(({kind,before,after})=>{
