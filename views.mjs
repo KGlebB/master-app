@@ -1,0 +1,157 @@
+import icons from './assets/icons.mjs'
+import {dateKey} from './lib/local.mjs'
+export const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+export const icon=(n,size=18)=>'<svg viewBox="0 0 24 24" width="'+size+'" height="'+size+'" stroke="currentColor" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[n]+'</svg>'
+export const btn=(action,content,cls='',value='',hint='')=>'<button type="button" class="'+cls+'" data-act="'+action+'" data-value="'+esc(value)+'"'+(hint?' aria-label="'+esc(hint)+'" title="'+esc(hint)+'"':'')+'>'+content+'</button>'
+export const ib=(a,n,h,v='')=>btn(a,icon(n,19),'ib',v,h)
+export const link=url=>url?'<a rel="noopener noreferrer" target="_blank" class="textlink" href="'+esc(new URL(url).href)+'">'+icon('ExternalLink',15)+'Открыть ссылку</a>':''
+export const statuses={todo:'К выполнению',doing:'В работе',waiting:'Ожидание',done:'Завершена',error:'Ошибка'}
+export const priorities={normal:'Обычный',high:'Высокий',low:'Низкий'}
+export const owners={me:'Мои задачи',dot:'Задачи dot'}
+export const sections={home:['Главная','LayoutGrid'],tasks:['Задачи','SquareCheckBig'],log:['Деятельность dot','Activity'],projects:['Проекты','FolderOpen'],service:['Состояние сервиса','HeartPulse']}
+export const options=(obj,val)=>Object.entries(obj).map(([k,v])=>'<option value="'+esc(k)+'" '+(k===val?'selected':'')+'>'+esc(v)+'</option>').join('')
+export const dateTime=d=>d&&Number.isFinite(+new Date(d))?new Date(d).toLocaleString('ru',{dateStyle:'medium',timeStyle:'short'}):'Нет данных'
+export const empty=(text,n='Inbox')=>'<div class="empty">'+icon(n,26)+esc(text)+'</div>'
+export const open=t=>!t.archived&&t.status!=='done'
+export const ordered=tasks=>tasks.slice().sort((a,b)=>Number(a.status==='done')-Number(b.status==='done')||(a.due||'z').localeCompare(b.due||'z')||['high','normal','low'].indexOf(a.priority)-['high','normal','low'].indexOf(b.priority)||a.title.localeCompare(b.title,'ru'))
+export const isAttention=(t,day)=>open(t)&&((t.due&&t.due<=day)||t.status==='error'||(t.status==='waiting'&&t.owner==='dot'))
+export function today(settings,offset=0){
+  const parts=new Intl.DateTimeFormat('sv-SE',{timeZone:settings.timeZone||undefined,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+  return dateKey(offset,new Date(parts+'T12:00:00'))
+}
+const colors=['#7b67e8','#18ad91','#4c83f3','#ed9a49','#ea7291','#2698b6']
+const color=p=>colors[({research:0,article:1,design:2,personal:3})[p.id]??(p.id.charCodeAt(0)+p.id.charCodeAt(1)||0)%colors.length]
+export const dot=p=>'<i class="dot" style="--c:'+color(p)+'"></i>'
+const dueText=(due,day)=>!due?'Без срока':due===day?'Сегодня':due===dateKey(1,day+'T12:00')?'Завтра':due===dateKey(-1,day+'T12:00')?'Вчера':new Date(due+'T12:00').toLocaleDateString('ru',{day:'numeric',month:'short',...(due.slice(0,4)!==day.slice(0,4)?{year:'numeric'}:{})})
+const tabs=(action,items,selected)=>'<div class="tabs">'+Object.entries(items).map(([k,v])=>btn(action,v,selected===k?'selected':'',k)).join('')+'</div>'
+const title=(s,right='')=>'<div class="title"><h2>'+s+'</h2>'+right+'</div>'
+const projectName=p=>dot(p)+esc(p.title)
+const badge=n=>'<span class="badge">'+n+'</span>'
+export function taskRow(t,state,showOwner=false){
+ const done=t.status==='done',day=today(state.settings), late=t.due&&t.due<day&&!done
+ const projects=state.projects.filter(p=>t.projectIds.includes(p.id))
+ const info=projects.map(p=>'<span>'+projectName(p)+'</span>').join('')+
+ (showOwner?'<span>'+esc(t.owner==='dot'?'dot':'Я')+'</span>':'')+(t.status!=='todo'?'<span class="s-'+t.status+'">'+statuses[t.status]+'</span>':'')
+ return '<div class="task '+(done?'done':'')+'">'+
+ btn('toggle',done?icon('Check',14):'','check',t.id,(done?'Открыть повторно — ':'Завершить — ')+t.title)+
+ btn('editTask','<strong>'+esc(t.title)+'</strong>'+(info?'<small>'+info+'</small>':''),'itemname',t.id)+
+ btn('due',icon('CalendarDays',15)+dueText(t.due,day),'date '+(late?'late':t.due===day&&!done?'now':''),t.id,'Перенести срок — '+t.title)+
+ btn('flag',icon('Flag',16),'flag '+t.priority,t.id,'Приоритет — '+priorities[t.priority])+
+ ib('editTask','Ellipsis','Действия с задачей',t.id)+'</div>'
+}
+const rows=(tasks,state,showOwner)=>tasks.map(t=>taskRow(t,state,showOwner)).join('')||empty('Задач нет','CheckCheck')
+export function events(items,state,compact=false){
+ return items.map(e=>{
+  const task=state.tasks.find(t=>t.id===e.taskId)
+  const day=today(state.settings)
+  const status=e.changes?.status
+  const kind=task?.status==='waiting'?'wait':(status||task?.status)==='done'?'done':'doing'
+  const when=dateTime(e.at)
+  const time=compact&&dateKey(0,e.at)===day?when.slice(-5):when
+  const subject=(e.author==='dot'?'dot':e.author==='chatgpt'?'ChatGPT':'Владелец')+(task&&e.kind==='event'?' · '+task.title:'')
+  return btn('event','<span class="round '+kind+'">'+icon(({wait:'MessagesSquare',done:'CheckCheck',doing:'Activity'})[kind],16)+'</span><span class="eventbody"><strong>'+esc(e.title)+'</strong><small>'+esc(time)+(compact?'':' · '+esc(subject))+'</small>'+
+   (!compact&&e.notes?'<span class="excerpt">'+esc(e.notes)+'</span>':'')+'</span>','event',e.id)
+ }).join('')||empty('Пока нет событий','Activity')
+}
+export function attention(state,ui,full=false){
+ const day=today(state.settings)
+ const items=ordered(state.tasks.filter(t=>isAttention(t,day)))
+ const warnings=state.conflicts.map(c=>btn('conflict',icon('TriangleAlert')+'Выбрать версию поля','notice',c.id))
+ if(ui.failed||ui.health?.error)warnings.push(btn('go',icon('CircleAlert')+'Ошибка сервиса','notice','service'))
+ const lines=items.map(t=>{
+  const [kind,reason,symbol]=t.status==='error'?['late','Ошибка','CircleAlert']:t.due&&t.due<day?['late','Срок истёк · '+dueText(t.due,day).toLowerCase(),'Clock3']:t.status==='waiting'&&t.owner==='dot'?['wait','dot ждёт ответа','MessagesSquare']:['doing','Срок сегодня','CalendarDays']
+  return btn('editTask','<span class="round '+kind+'">'+icon(symbol,18)+'</span><span class="eventbody"><strong>'+esc(t.title)+'</strong><small class="'+kind+'">'+esc(reason)+'</small></span>'+icon('ChevronRight',16),'notice',t.id)
+ })
+ const data=warnings.concat(lines)
+ return {n:data.length,html:data.slice(0,full?undefined:2).join('')||empty('Всё в порядке','CheckCheck')}
+}
+function home(state,ui){
+ const day=today(state.settings),act=state.tasks.filter(open)
+ const due=act.filter(t=>t.due===day),late=act.filter(t=>t.due&&t.due<day)
+ const finished=state.tasks.filter(t=>!t.archived&&t.status==='done')
+ const mine=state.tasks.filter(t=>t.owner==='me'&&!t.archived)
+ const list=ordered(mine.filter(t=>ui.home==='all'||(open(t)&&(ui.home==='next'?t.due>day:t.due===day))))
+ const head=new Date(day+'T12:00').toLocaleDateString('ru',{day:'numeric',month:'long',weekday:'long'})
+ const metric=(n,text,tag)=>btn('metric','<b>'+n+'</b><span>'+text+'</span>','metric',tag)
+ const alerts=attention(state,ui)
+ return '<section class="hero"><h2>'+head[0].toUpperCase()+head.slice(1)+'</h2><div class="metrics">'+
+ metric(due.length,'На сегодня','today')+metric(late.length,'Просрочено','late')+metric(finished.length,'Выполнено','done')+
+ '</div></section><div class="columns"><section class="panel mine">'+title('Мои задачи',ib('addTask','Plus','Добавить личную задачу','me'))+
+ tabs('home',{all:'Все',today:'Сегодня',next:'Предстоящие'},ui.home)+
+ rows(list.slice(0,6),state)+btn('mine','Все мои задачи'+icon('ArrowRight',16),'more')+'</section><div class="rightcol"><section class="panel">'+
+ title('Требует внимания',btn('alerts',badge(alerts.n),'','', 'Все уведомления'))+alerts.html+
+ '</section><section class="panel">'+title('Деятельность dot',ib('go','ArrowRight','Открыть журнал','log'))+
+ events(state.events.filter(e=>e.author==='dot').slice(0,3),state,true)+'</section></div></div>'
+}
+function taskPage(state,ui){
+ const day=today(state.settings)
+ const tasks=ordered(state.tasks.filter(t=>(ui.owner==='all'||ui.owner===t.owner)&&(ui.filter==='archived'?t.archived:!t.archived)&&
+  (ui.filter==='active'?open(t):ui.filter==='today'?open(t)&&t.due===day:ui.filter==='late'?open(t)&&t.due&&t.due<day:ui.filter==='all'||ui.filter==='archived'||t.status===ui.filter)&&
+  (!ui.projectFilter||t.projectIds.includes(ui.projectFilter))))
+ return '<section class="panel">'+tabs('owner',{...owners,all:'Все задачи'},ui.owner)+
+ '<div class="filters"><select aria-label="Фильтр по статусу" id="filter">'+options({active:'Открытые',all:'Все статусы',today:'На сегодня',late:'Просроченные',...statuses,archived:'Архив'},ui.filter)+
+ '</select><select aria-label="Фильтр по проекту" id="projectFilter"><option value="">Все проекты</option>'+state.projects.map(p=>options({[p.id]:p.title},ui.projectFilter)).join('')+'</select>'+badge(tasks.length)+'</div>'+
+ rows(tasks,state,ui.owner==='all')+'</section>'
+}
+function logPage(state,ui){
+ const items=state.events.filter(e=>ui.log==='all'||(ui.log==='manual'?e.author==='me'&&e.kind==='event':e.author==='dot'||(e.kind==='event'&&state.tasks.find(t=>t.id===e.taskId)?.owner==='dot')))
+ return '<section class="panel log">'+tabs('log',{dot:'События dot',manual:'Мои записи',all:'Вся история'},ui.log)+events(items.slice(0,ui.limit),state)+(items.length>ui.limit?btn('more','Показать ещё','more'):'')+'</section>'
+}
+const related=(p,s)=>ordered(s.tasks.filter(t=>!t.archived&&t.projectIds.includes(p.id)))
+function projectPage(state,ui){
+ const project=state.projects.find(p=>p.id===ui.project)
+ if(project){
+  const tasks=related(project,state)
+  return btn('projects',icon('ArrowLeft',16)+'Все проекты','textlink back')+
+   '<section class="panel detail">'+title(projectName(project),ib('editProject','Pencil','Изменить проект',project.id))+
+   '<p>'+esc(project.stage)+'</p><p class="notes">'+esc(project.notes)+'</p>'+link(project.url)+'</section>'+
+   '<section class="panel">'+title('Задачи проекта '+badge(tasks.length),ib('addTask','Plus','Добавить задачу сюда'))+rows(tasks,state,true)+'</section>'
+ }
+ return '<section class="panel">'+tabs('prTab',{active:'Мои проекты',archived:'Архив'},ui.prTab)+
+ '<div class="grid">'+(state.projects.filter(p=>p.archived===(ui.prTab==='archived')).map(p=>{
+  const tasks=related(p,state),done=tasks.filter(t=>!open(t)).length
+  return btn('project','<span class="prtitle">'+projectName(p)+'</span><small>'+esc(p.stage||'Этап не указан')+'</small><span class="excerpt">'+esc(p.notes)+'</span><progress max="'+(tasks.length||1)+'" value="'+done+'"></progress><small>Выполнено '+done+' из '+tasks.length+'</small>','project',p.id)
+ }).join('')||empty('В этом списке пока нет проектов','FolderOpen'))+'</div></section>'
+}
+const keyVal=(a,v)=>'<div class="kv"><span>'+a+'</span><b>'+esc(v)+'</b></div>'
+function service(state,ui){
+ const h=ui.health||{},p=ui.push||{}
+ const last=state.events.find(e=>e.author==='dot')
+ const disk=ui.live
+ return '<div class="grid service"><section class="panel">'+title('Хранилище',ib('refresh','RefreshCw','Синхронизировать'))+
+ '<p>'+(disk?'Папка приложения на Яндекс Диске.':'Демонстрационные данные этой вкладки. Здесь нельзя хранить личные записи.')+'</p>'+
+ keyVal('Последнее чтение',dateTime(ui.read))+keyVal('Последняя запись в сеансе',dateTime(ui.write))+
+ keyVal('Событие от dot',dateTime(last?.recordedAt))+
+ keyVal('Часовой пояс',state.settings.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone)+
+ '<div class="actions">'+(disk?btn('checkDisk','Проверить запись и чтение','outline')+btn('logout','Выйти','outline'):btn('connect','Подключить Диск','primary'))+btn('zone','Часовой пояс','outline')+'</div></section>'+
+ '<section class="panel">'+title('Резервные копии',icon('Database'))+
+ '<p>'+(ui.backupError?'Список копий недоступен':ui.backups===null?'Проверка списка…':ui.backups.length?'Последняя копия от '+dateTime(ui.backups[0].createdAt):'Подтверждённых копий пока нет')+'</p>'+
+ btn('backup',icon('CloudUpload')+'Создать копию','outline')+
+ (ui.backups||[]).map(b=>btn('verify',icon('FileCheck2')+dateTime(b.createdAt)+icon('ChevronRight',15),'backupline',b.name,'Проверить копию от '+dateTime(b.createdAt))).join('')+
+ ((ui.backups?.length===ui.backupLimit)?btn('older','Показать ещё','more'):'')+'</section>'+
+ '<section class="panel">'+title('Фоновые операции',icon('Activity'))+
+ '<p>Копирование и рассылка зависят от доступности настроенного компьютера.</p>'+
+ keyVal('Последний отчёт',dateTime(h.lastRunAt))+keyVal('Попытка копирования',dateTime(h.lastBackupAttemptAt))+keyVal('Последнее восстановление',dateTime(h.lastRestoreAt))+
+ (h.error?'<p class="late">'+esc(h.error)+'</p>':'')+'</section>'+
+ '<section class="panel">'+title('Push-уведомления',icon('Bell'))+'<p>Только сроки, вопросы dot и ошибки, требующие внимания. Текст задачи скрыт.</p><p>'+
+ (!disk?'Доступно после подключения Диска.':esc(p.reason||(p.supported?(p.enabled?'Включены на этом устройстве':'Выключены на этом устройстве'):'Проверка доступности…')))+'</p>'+
+ (disk&&p.supported?btn('push',p.enabled?'Отключить':'Включить','outline'):'')+'</section></div>'
+}
+export function dashboard(state,ui){
+ const active=state.tasks.filter(open),alerts=attention(state,ui)
+ const page=ui.page
+ const action=page==='projects'&&!ui.project?['addProject','Новый проект']:page==='log'?['addEvent','Добавить запись']:page==='service'?['refresh','Обновить']:['addTask','Новая задача']
+ const content=({home,tasks:taskPage,log:logPage,projects:projectPage,service})[page](state,ui)
+ return '<aside><div class="brand"><img src="./mark.svg" width="35" height="35" alt="">Мастер-апп</div><nav>'+
+ Object.entries(sections).map(([k,[name,n]])=>btn('go',icon(n,19)+name+(k==='tasks'?badge(active.length):''),k===page?'current':'',k)).join('')+
+ '</nav><section class="fast"><div class="subtitle">Проекты'+ib('addProject','Plus','Добавить проект')+'</div>'+
+ state.projects.filter(p=>!p.archived).sort((a,b)=>a.title.localeCompare(b.title,'ru')).slice(0,7).map(p=>btn('project',dot(p)+'<span>'+esc(p.title)+'</span>',p.id===ui.project?'current':'',p.id)).join('')+
+ '</section><footer>'+btn('go',icon(ui.live?'CloudCheck':'Monitor',18)+(ui.live?'Яндекс Диск':'Демо-режим'),'mode','service')+
+ (ui.live?btn('refresh',icon('RefreshCw',16)+'Обновить','outline'):btn('connect',icon('Cloud',18)+'Подключить Диск','outline'))+'</footer></aside>'+
+ '<div class="overlay" data-act="menu"></div><main><header>'+ib('menu','Menu','Меню')+'<h1>'+sections[page][0]+(ui.live?'':btn('connect','Демо · Подключить Диск','mobilemode'))+'</h1>'+
+ btn('search',icon('Search',18)+'<span>Поиск</span><kbd>Ctrl K</kbd>','search','','Поиск')+
+ btn('alerts',icon('Bell',21)+(alerts.n?'<i></i>':''),'ib bell','','Уведомления')+
+ btn(action[0],icon(page==='service'?'RefreshCw':'Plus',19)+'<span>'+action[1]+'</span>','primary','',''+action[1])+'</header>'+
+ (ui.failed?'<div class="warning">'+esc(ui.failed)+btn('refresh','Повторить','textlink')+(ui.live?btn('connect','Войти заново','textlink'):'')+'</div>':'')+
+ '<article>'+content+'</article></main>'
+}
