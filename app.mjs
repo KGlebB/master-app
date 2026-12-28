@@ -172,7 +172,15 @@ function go(page,project=''){
 }
 function quick(kind,t,patch){
  const save=saveForm(kind,t.id,t)
- return guarded(()=>save(patch),'Сохраняется…')
+ return guarded(async()=>{
+  try{await save(patch)}
+  catch(e){
+   if(e.retryable){
+    show('Сохранение не подтверждено','<p>'+esc(t.title)+'</p><p>При повторе приложение проверит, была ли принята эта операция.</p>',()=>save(patch),'Повторить')
+   }
+   throw e
+  }
+ },'Сохраняется…')
 }
 function conflict(v){
  const c=db.state.conflicts.find(item=>item.id===v)
@@ -212,7 +220,10 @@ const actions={
  older:()=>guarded(async()=>{ui.backupLimit+=10;await serviceInfo()}),
  push:()=>guarded(async()=>{try{const on=await togglePush(adapter,!ui.push.enabled);toast(on?'Уведомления включены':'Уведомления отключены')}finally{await serviceInfo()}}),
  checkDisk:()=>guarded(async()=>{await testWrite(adapter);saved('Запись и повторное чтение совпали')},'Проверяю запись…'),
- backup:()=>guarded(async()=>{await db.backup();saved('Копия создана и прочитана повторно');await serviceInfo()},'Создаётся копия…'),
+ backup:()=>guarded(async()=>{
+  try{await db.backup();ui.manualBackupError='';saved('Копия создана и прочитана повторно');await serviceInfo()}
+  catch(e){ui.manualBackupError='Ошибка резервного копирования. '+e.message;render();throw e}
+ },'Создаётся копия…'),
  verify:v=>guarded(async()=>{
   const state=await db.verifyBackup(v)
   toast('')

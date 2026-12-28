@@ -1,0 +1,71 @@
+name: Test and publish
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: master-app-pages
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Check modules and exercise task lifecycle
+        run: |
+          set -euo pipefail
+          for file in *.mjs lib/*.mjs assets/*.mjs sw.js; do node --check "$file"; done
+          node --input-type=module <<'JS'
+          import {Store} from './lib/store.mjs'
+          import {Demo,populate} from './lib/local.mjs'
+          import {dashboard,sections} from './views.mjs'
+          import assert from 'node:assert/strict'
+          const data = {getItem:k=>data[k]??null,setItem:(k,v)=>data[k]=v}
+          const db = new Store(new Demo(data))
+          await db.init()
+          await populate(db)
+          const task = db.state.tasks.find(t=>t.projectIds.length>1)
+          assert.ok(task)
+          await db.save('task',task.id,{status:'done'})
+          const meta=await db.backup()
+          const copy=await db.verifyBackup(meta.name)
+          assert.equal(copy.tasks.find(t=>t.id===task.id).status,'done')
+          assert.equal(copy.tasks.length,db.state.tasks.length)
+          for(const page of Object.keys(sections)){
+            assert.ok(dashboard(copy,{page,home:'all',owner:'all',filter:'all',limit:25,backups:[meta]}).includes('<main>'))
+          }
+          JS
+      - name: Collect static files
+        run: |
+          set -euo pipefail
+          mkdir -p build/{lib,assets}
+          cp index.html mark.svg app.webmanifest style.css *.mjs sw.js build/
+          cp lib/*.mjs build/lib/
+          cp assets/*.{woff2,txt,mjs,svg} build/assets/
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: build
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deploy

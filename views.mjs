@@ -57,10 +57,11 @@ export function attention(state,ui,full=false){
  const day=today(state.settings)
  const items=ordered(state.tasks.filter(t=>isAttention(t,day)))
  const warnings=state.conflicts.map(c=>btn('conflict',icon('TriangleAlert')+'Выбрать версию поля','notice',c.id))
- if(ui.failed||ui.health?.error)warnings.push(btn('go',icon('CircleAlert')+'Ошибка сервиса','notice','service'))
+ if(ui.failed||ui.health?.error||ui.manualBackupError||ui.backupError)warnings.push(btn('go',icon('CircleAlert')+'Ошибка сервиса','notice','service'))
  const lines=items.map(t=>{
   const [kind,reason,symbol]=t.status==='error'?['late','Ошибка','CircleAlert']:t.due&&t.due<day?['late','Срок истёк · '+dueText(t.due,day).toLowerCase(),'Clock3']:t.status==='waiting'&&t.owner==='dot'?['wait','dot ждёт ответа','MessagesSquare']:['doing','Срок сегодня','CalendarDays']
-  return btn('editTask','<span class="round '+kind+'">'+icon(symbol,18)+'</span><span class="eventbody"><strong>'+esc(t.title)+'</strong><small class="'+kind+'">'+esc(reason)+'</small></span>'+icon('ChevronRight',16),'notice',t.id)
+  const projects=full?state.projects.filter(p=>t.projectIds.includes(p.id)).map(p=>esc(p.title)).join(' · '):''
+  return btn('editTask','<span class="round '+kind+'">'+icon(symbol,18)+'</span><span class="eventbody"><strong>'+esc(t.title)+'</strong><small class="'+kind+'">'+esc(reason)+'</small>'+(projects?'<small>'+projects+'</small>':'')+'</span>'+icon('ChevronRight',16),'notice',t.id)
  })
  const data=warnings.concat(lines)
  return {n:data.length,html:data.slice(0,full?undefined:2).join('')||empty('Всё в порядке','CheckCheck')}
@@ -126,7 +127,7 @@ function service(state,ui){
  '<div class="actions">'+(disk?btn('checkDisk','Проверить запись и чтение','outline')+btn('logout','Выйти','outline'):btn('connect','Подключить Диск','primary'))+btn('zone','Часовой пояс','outline')+'</div></section>'+
  '<section class="panel">'+title('Резервные копии',icon('Database'))+
  '<p>'+(ui.backupError?'Список копий недоступен':ui.backups===null?'Проверка списка…':ui.backups.length?'Последняя копия от '+dateTime(ui.backups[0].createdAt):'Подтверждённых копий пока нет')+'</p>'+
- btn('backup',icon('CloudUpload')+'Создать копию','outline')+
+ (ui.manualBackupError?'<p class="late">'+esc(ui.manualBackupError)+'</p>':'')+btn('backup',icon('CloudUpload')+'Создать копию','outline')+
  (ui.backups||[]).map(b=>btn('verify',icon('FileCheck2')+dateTime(b.createdAt)+icon('ChevronRight',15),'backupline',b.name,'Проверить копию от '+dateTime(b.createdAt))).join('')+
  ((ui.backups?.length===ui.backupLimit)?btn('older','Показать ещё','more'):'')+'</section>'+
  '<section class="panel">'+title('Фоновые операции',icon('Activity'))+
