@@ -66,7 +66,7 @@ jobs:
           assert.equal((await probe(disk)).count,10)
           await probeDot(disk)
           assert.deepEqual(await db.refresh(),copy)
-          assert.deepEqual(Object.keys(sections).sort(),['home','log','plan','service'])
+          assert.deepEqual(Object.keys(sections).sort(),['calendar','home','log','plan','service'])
           const ids=rows=>rows.map(r=>r.id).sort()
           const values=(html,action)=>[...html.matchAll(/data-act="([^"]+)" data-value="([^"]*)"/g)]
             .filter(m=>m[1]===action).map(m=>m[2]).sort()
@@ -76,6 +76,14 @@ jobs:
             return html
           }
           assert.ok(render('home').includes('data-act="go" data-value="plan"'))
+          assert.ok(render('home').includes('data-act="calOpen"'))
+          assert.deepEqual(values(render('calendar'),'calMode'),['day','month','week'])
+          const {CalendarStore}=await import('./lib/calendar-store.mjs')
+          const calendar=new CalendarStore(disk)
+          await calendar.save({kind:'plan',id:'first',title:'Проверка',start:'2031-11-05T08:00:00Z',end:'2031-11-05T09:00:00Z'})
+          const saved=await calendar.backup()
+          assert.deepEqual((await calendar.restore(saved.name,storage())).records,calendar.records)
+          assert.deepEqual(await db.refresh(),copy)
           assert.ok(render('service').includes(meta.name))
           for(const view of ['tree','dates']){
             const plan=render('plan',view)

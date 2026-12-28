@@ -17,6 +17,8 @@ import {probe} from './lib/probe.mjs'
 import {awaitingPair,completePair,parsePair,setupPair,cancelPair} from './lib/pair.mjs'
 import {togglePush,pushStatus} from './lib/notifications.mjs'
 import {nextRentalBoundary} from './clore.mjs'
+import {beforeCalendarRender,afterCalendarRender,calendarNavigate,updateCalendarClocks} from './calendar.mjs'
+import {calendarController} from './calendar-controller.mjs'
 import {esc,icon,btn,ib,link,statuses,assignmentStatuses,priorities,agents,owners,sections,options,dateTime,empty,taskRow,events,eventTitle,attention,dashboard,today,dot} from './views.mjs'
 
 const $=sel=>document.querySelector(sel),app=$('#app'),modal=$('#modal')
@@ -25,7 +27,13 @@ let adapter,db,toastTimer,busy=false,formAction
 const id=()=>crypto.randomUUID()
 const task=v=>db.state.tasks.find(t=>t.id===v)
 const project=v=>db.state.projects.find(p=>p.id===v)
-const render=()=>{if(db)app.innerHTML=dashboard(db.state,ui)}
+function render(){
+ if(!db)return
+ const position=beforeCalendarRender(app)
+ app.innerHTML=dashboard(db.state,ui)
+ afterCalendarRender(app,position)
+}
+const calendar=calendarController({ui,modal,show,render,guarded,toast,go,state:()=>db.state})
 function toast(msg,permanent=false){
  clearTimeout(toastTimer)
  $('#toasts').textContent=msg
@@ -397,7 +405,7 @@ async function sync(){
  try{if(ui.recovery)await db.init();else await db.refresh();ui.recovery=false;ui.read=new Date();ui.failed=''}
  catch(e){ui.failed=e.message;throw e}
  finally{render()}
- await exchangeDot()
+ await Promise.all([exchangeDot(),calendar.refresh(adapter)])
  if(ui.page==='service')await serviceInfo()
  else await updateHealth()
 }
@@ -501,6 +509,7 @@ function allEvents(limit=40){
 }
 const actions={
  ...historyActions(ui,render),
+ ...calendar.actions,
  menu:()=>document.body.classList.toggle('menu'),close:()=>modal.close(),
  go:v=>{
   if(v==='log')Object.assign(ui,{log:'assignments',agentFilter:'all',limit:60})
@@ -558,7 +567,7 @@ const actions={
  push:changePush,
  checkDisk:()=>guarded(async()=>{await testWrite(adapter);saved('Запись и повторное чтение совпали')},'Проверяю запись…'),
  backup:()=>guarded(async()=>{
-  try{await db.backup();ui.manualBackupError='';saved('Копия создана и прочитана повторно');await serviceInfo()}
+  try{await db.backup();await calendar.backup();ui.manualBackupError='';saved('Копии задач и календаря проверены');await serviceInfo()}
   catch(e){ui.manualBackupError='Ошибка резервного копирования. '+e.message;render();throw e}
  },'Создаётся копия…'),
  verify:v=>guarded(async()=>{
@@ -573,21 +582,35 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('[data-act]')
  if(!b||busy)return
  if(ui.recovery&&!['close','logout','connect','refresh','older','verify','checkDisk','probe'].includes(b.dataset.act))return
- try{actions[b.dataset.act](b.dataset.value||'')}catch(error){failure(error)}
+ try{
+  const {act,value=''}=b.dataset
+  if(Object.hasOwn(actions,act))actions[act](value)
+  else if(calendarNavigate(act,value,ui,db.state))render()
+ }catch(error){failure(error)}
 })
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape')document.body.classList.remove('menu')
  if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();if(db&&!ui.recovery&&!modal.open&&!busy)search()}
 })
-app.onchange=e=>{if(['filter','scope','agentFilter'].includes(e.target.id)){ui[e.target.id]=e.target.value;ui.collapsed.clear();render()}}
+app.onchange=e=>{
+ if(e.target.id==='calDate'&&calendarNavigate('calDate',e.target.value,ui,db.state))render()
+ if(['filter','scope','agentFilter'].includes(e.target.id)){ui[e.target.id]=e.target.value;ui.collapsed.clear();render()}
+}
+function rememberRoute(){
+ const target=location.hash.match(/^#(?:task\/([\w-]{1,128})|calendar\/changes\/([\w-]{1,128}))$/)
+ if(target)sessionStorage.setItem('masterapp.target',target[1]||'calendar/'+target[2])
+ if(target||location.hash==='#home')history.replaceState(null,'',location.pathname)
+}
 function route(){
- const key=location.hash.match(/^#task\/([\w-]+)$/)?.[1]
- if(key)sessionStorage.setItem('masterapp.target',key)
- if(key||location.hash==='#home')history.replaceState(null,'',location.pathname)
+ rememberRoute()
  const pending=sessionStorage.getItem('masterapp.target')
  if(!pending)return
  if(!ui.live)return login()
  sessionStorage.removeItem('masterapp.target')
+ if(pending.startsWith('calendar/')){
+  go('calendar')
+  return guarded(async()=>{await calendar.refresh(adapter);calendar.actions.calChanges(pending.slice(9))})
+ }
  if(task(pending)){go(task(pending).owner==='dot'?'log':'plan');editTask(task(pending))}
  else toast('Задача недоступна')
 }
@@ -610,22 +633,27 @@ async function start(){
   cancelPair()
   sessionStorage.removeItem('masterapp.mode')
   return connect().catch(e=>welcome(e.message))
- }else if(mode==='demo'&&!location.hash.startsWith('#task/')){
+ }else if(mode==='demo'&&!/^#(?:task|calendar)\//.test(location.hash)){
   adapter=new Demo()
   db=new Store(adapter)
   await db.init()
   await populate(db)
  }else{
   cancelPair()
-  const key=location.hash.match(/^#task\/([\w-]+)$/)?.[1]
-  if(key){sessionStorage.setItem('masterapp.target',key);history.replaceState(null,'',location.pathname)}
+  rememberRoute()
   return welcome()
  }
  if(!ui.recovery)ui.read=new Date()
  go(ui.recovery?'service':'home')
+ if(!ui.recovery)calendar.refresh(adapter,true)
  if(!ui.recovery)route()
  if(!ui.recovery)exchangeDot()
  window.addEventListener('hashchange',route)
+ setInterval(()=>{
+  if(document.hidden||ui.recovery)return
+  if(ui.page==='calendar'||ui.page==='home')updateCalendarClocks(app,ui)
+  calendar.onMinute()
+ },1000)
  if(ui.live){
   const check=()=>{if(!document.hidden&&!modal.open&&!busy&&Date.now()-ui.read>30000)sync().catch(failure)}
   document.addEventListener('visibilitychange',()=>{

@@ -1,0 +1,19 @@
+.cdlg-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cdlg-dates input,.cdlg-dates label,.cdlg-bind select{min-width:0;max-width:100%;width:100%}
+.cdlg-dates input{padding-inline:8px;font-variant-numeric:tabular-nums}
+.cdlg-bind,.cdlg-choice{min-width:0;background:var(--bg);padding:14px;border:1px solid var(--line);border-radius:13px;margin:0}
+.cdlg-bind summary{font-weight:650;cursor:pointer;color:var(--blue)}
+.cdlg-bind label{margin-top:12px}
+.cdlg-actions:empty{display:none}
+.cdlg-choice legend{font-weight:650}
+.cdlg-choice .choice{display:flex;width:100%;margin:6px auto 0;background:white}
+.cdlg-lesson{padding:15px 17px;background:var(--light);border-radius:12px;display:grid;gap:6px}
+.cdlg-lesson strong{font-size:16px}
+.cdlg-lesson p{margin:0;color:inherit}
+.cdlg-lesson small{font-size:13px;color:var(--muted)}
+.cdlg-change{display:grid;width:100%;text-align:left;gap:5px;font-size:13px;line-height:1.5;padding:10px;border-bottom:1px solid var(--line)}
+.cdlg-change b{color:var(--blue)}
+.cdlg-change span:not(:last-child){color:var(--muted);text-decoration:line-through}
+.cdlg-change:hover{background:var(--bg)}
+.cdlg-delete{color:#ad3348}
+@media(max-width:600px){.cdlg-dates{grid-template-columns:minmax(0,1fr)}.cdlg-dates input{min-height:44px}.cdlg-choice .choice{min-height:44px}}
