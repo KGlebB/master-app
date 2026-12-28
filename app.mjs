@@ -23,6 +23,8 @@ import {esc,icon,btn,ib,link,statuses,assignmentStatuses,priorities,agents,owner
 
 const $=sel=>document.querySelector(sel),app=$('#app'),modal=$('#modal')
 const ui={page:'home',filter:'active',scope:'',view:getView(),collapsed:new Set(),agent:'dot',log:'assignments',agentFilter:'all',limit:60,live:false,read:null,write:null,failed:'',health:null,backups:null,backupLimit:5}
+const quickLoginKey='masterapp.quick-login.v1'
+try{ui.quickLogin=localStorage.getItem(quickLoginKey)==='yes'}catch{}
 let adapter,db,toastTimer,busy=false,formAction
 const id=()=>crypto.randomUUID()
 const task=v=>db.state.tasks.find(t=>t.id===v)
@@ -541,7 +543,19 @@ const actions={
  connect:()=>login(),probe:confirmProbe,pair,
  signin:()=>guarded(async()=>{cancelPair();await connect()},'Переход к Яндекс ID…'),
  demo:()=>{sessionStorage.setItem('masterapp.mode','demo');sessionStorage.removeItem('masterapp.target');location.replace(redirect)},
- logout:()=>{ui.pushOperation?.abort();sessionStorage.removeItem('masterapp.mode');sessionStorage.removeItem('masterapp.target');location.replace(redirect)},
+ logout:()=>{
+  ui.pushOperation?.abort()
+  try{localStorage.removeItem(quickLoginKey)}catch{}
+  sessionStorage.removeItem('masterapp.mode');sessionStorage.removeItem('masterapp.target');location.replace(redirect)
+ },
+ quickLogin:()=>{
+  if(!ui.live)return
+  if(ui.quickLogin)localStorage.removeItem(quickLoginKey)
+  else localStorage.setItem(quickLoginKey,'yes')
+  ui.quickLogin=!ui.quickLogin
+  render()
+  toast(ui.quickLogin?'Быстрый вход включён на этом устройстве':'Быстрый вход выключен')
+ },
  toggle:v=>quick('task',task(v),{status:task(v).status==='done'?'todo':'done'}),
  archive:v=>{const [kind,key]=v.split('/'),item=record(kind,key);quick(kind,item,{archived:!item.archived})},
  flag:v=>{
@@ -631,6 +645,7 @@ async function start(){
   catch(e){ui.recovery=true;ui.failed='Не удалось открыть рабочий журнал. '+e.message}
  }else if(mode==='disk' && performance.getEntriesByType('navigation')[0]?.type==='reload'){
   cancelPair()
+  rememberRoute()
   sessionStorage.removeItem('masterapp.mode')
   return connect().catch(e=>welcome(e.message))
  }else if(mode==='demo'&&!/^#(?:task|calendar)\//.test(location.hash)){
@@ -641,6 +656,9 @@ async function start(){
  }else{
   cancelPair()
   rememberRoute()
+  if(ui.quickLogin&&performance.getEntriesByType('navigation')[0]?.type!=='back_forward'){
+   return connect().catch(e=>welcome(e.message))
+  }
   return welcome()
  }
  if(!ui.recovery)ui.read=new Date()
@@ -655,6 +673,22 @@ async function start(){
   calendar.onMinute()
  },1000)
  if(ui.live){
+  navigator.serviceWorker?.addEventListener?.('message',event=>{
+   const {type,hash,until}=event.data||{}
+   const port=event.ports?.[0]
+   if(!port||type!=='masterapp-open'||event.source?.scriptURL!==redirect+'sw.js')return
+   if(!Number.isFinite(until)||until<Date.now()||busy||modal.open||ui.recovery||
+      typeof hash!=='string'||!/^#(?:home|(?:task|calendar\/changes)\/[\w-]{1,128})$/.test(hash)){
+    port.postMessage(false)
+    return
+   }
+   if(hash==='#home')go('home')
+   else{
+    history.replaceState(null,'',hash)
+    route()
+   }
+   port.postMessage(true)
+  })
   // Refresh an existing notification handler without requesting push permission.
   navigator.serviceWorker?.getRegistration?.(redirect).then(reg=>{
    if(reg?.scope===redirect)return reg.update()

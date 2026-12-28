@@ -147,7 +147,9 @@ function service(state,ui,alerts){
  keyVal('Последнее чтение',dateTime(ui.read))+keyVal('Последняя запись в сеансе',dateTime(ui.write))+
  keyVal('Событие от dot',dateTime(last?.recordedAt))+
  keyVal('Часовой пояс',state.settings.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone)+
- '<div class="actions">'+(disk?btn('checkDisk','Проверить запись и чтение','outline')+btn('probe','Проверить синхронизацию','outline')+btn('logout','Выйти','outline'):btn('connect','Подключить Диск','primary'))+btn('zone','Часовой пояс','outline')+'</div></section>'+copies+
+ '<div class="actions">'+(disk?btn('checkDisk','Проверить запись и чтение','outline')+btn('probe','Проверить синхронизацию','outline')+btn('logout','Выйти','outline'):btn('connect','Подключить Диск','primary'))+btn('zone','Часовой пояс','outline')+'</div>'+
+ (disk?'<p>Быстрый вход сразу открывает Яндекс ID при новом запуске. Используйте на личном устройстве. Токен остаётся в памяти страницы. Кнопка «Выйти» отключает быстрый вход.</p>'+
+ btn('quickLogin',ui.quickLogin?'Отключить быстрый вход':'Включить быстрый вход','outline'):'')+'</section>'+copies+
  (ui.recovery?'':'<section class="panel">'+title('Календарь',icon('CalendarDays'))+
  '<p>Расписание ПсковГУ, изменения и отдельные резервные копии календаря.</p>'+
  (h.calendarBackupAt?keyVal('Фоновая копия',dateTime(h.calendarBackupAt)):'')+'<div class="actions">'+
