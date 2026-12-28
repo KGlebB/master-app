@@ -150,7 +150,9 @@ function service(state,ui){
  (h.error?'<p class="late">'+esc(h.error)+'</p>':'')+'</section>'+
  '<section class="panel">'+title('Push-уведомления',icon('Bell'))+'<p>Только сроки, вопросы dot и ошибки, требующие внимания. Текст задачи скрыт.</p><p>'+
  (!disk?'Доступно после подключения Диска.':esc(p.reason||(p.supported?(p.enabled?'Включены на этом устройстве':'Выключены на этом устройстве'):'Проверка доступности…')))+'</p>'+
- (disk&&p.supported?btn('push',p.enabled?'Отключить':'Включить','outline'):'')+'</section></div>'
+ (ui.pushError?'<p role="alert" class="late">'+esc(ui.pushError)+'</p>':'')+
+ (ui.pushPending?'<p role="status">Ожидаем ответ браузера. Можно продолжить работу с задачами.</p>':
+ disk&&p.supported?btn('push',p.enabled?'Отключить':'Включить','outline'):'')+'</section></div>'
 }
 export function dashboard(state,ui){
  if(ui.recovery)return '<main class="recovery"><header><h1>Состояние сервиса</h1></header><div class="warning">'+esc(ui.failed)+

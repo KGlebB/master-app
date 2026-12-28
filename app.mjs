@@ -195,14 +195,45 @@ async function updateHealth(force=false){
  ui.healthChecked=Date.now()
  if(changed&&ui.page==='home'&&!modal.open)render()
 }
+async function readPush(){
+ if(ui.pushPending)return
+ const request=ui.pushRequest=(ui.pushRequest||0)+1
+ const push=await pushStatus(adapter)
+ if(request!==ui.pushRequest)return
+ ui.push=push
+ if(ui.page==='service')render()
+}
 async function serviceInfo(){
+ if(ui.live){
+  readPush().catch(failure)
+  updateHealth(true).then(()=>{if(ui.page==='service')render()}).catch(failure)
+ }
  try{ui.backups=await db.backups(ui.backupLimit);ui.backupWarnings=db.backupWarnings.length;ui.backupError=false}
  catch{ui.backupError=true;ui.backups=null}
- if(ui.live){
-  const [,push]=await Promise.all([updateHealth(true),pushStatus(adapter)])
-  ui.push=push
- }
  if(ui.page==='service')render()
+}
+async function changePush(){
+ if(ui.pushPending||!ui.live||!ui.push?.supported)return
+ ui.pushRequest=(ui.pushRequest||0)+1
+ ui.pushPending=true
+ const operation=ui.pushOperation=new AbortController()
+ ui.pushError=''
+ const enable=!ui.push.enabled
+ render()
+ try{
+  const on=await togglePush(adapter,enable,30000,operation.signal)
+  if(operation.signal.aborted)return
+  ui.push={supported:true,enabled:on}
+  toast(on?'Уведомления включены':'Уведомления отключены')
+ }catch(e){
+  if(operation.signal.aborted)return
+  ui.pushError=e instanceof DOMException?'Браузер не зарегистрировал подписку. Проверьте разрешение и доступ к службе уведомлений.':e.message
+  if(!enable)ui.push=await pushStatus(adapter)
+ }finally{
+  ui.pushOperation=null
+  ui.pushPending=false
+  if(ui.page==='service')render()
+ }
 }
 async function sync(){
  try{if(ui.recovery)await db.init();else await db.refresh();ui.recovery=false;ui.read=new Date();ui.failed=''}
@@ -260,7 +291,7 @@ const actions={
  connect:()=>login(),probe:confirmProbe,pair,
  signin:()=>guarded(async()=>{cancelPair();await connect()},'Переход к Яндекс ID…'),
  demo:()=>{sessionStorage.setItem('masterapp.mode','demo');sessionStorage.removeItem('masterapp.target');location.replace(redirect)},
- logout:()=>{sessionStorage.removeItem('masterapp.mode');sessionStorage.removeItem('masterapp.target');location.replace(redirect)},
+ logout:()=>{ui.pushOperation?.abort();sessionStorage.removeItem('masterapp.mode');sessionStorage.removeItem('masterapp.target');location.replace(redirect)},
  toggle:v=>quick('task',task(v),{status:task(v).status==='done'?'todo':'done'}),
  archive:v=>{const [kind,key]=v.split('/'),record=kind==='task'?task(key):project(key);quick(kind,record,{archived:!record.archived})},
  flag:v=>show('Приоритет задачи',select('priority','Приоритет',priorities,task(v).priority),saveForm('task',v,task(v))),
@@ -272,7 +303,7 @@ const actions={
   saveForm('settings','main',db.state.settings.id?db.state.settings:undefined)),
  refresh:()=>guarded(async()=>{await sync();toast('Данные обновлены')},'Синхронизация…'),
  older:()=>guarded(async()=>{ui.backupLimit+=10;await serviceInfo()}),
- push:()=>guarded(async()=>{try{const on=await togglePush(adapter,!ui.push.enabled);toast(on?'Уведомления включены':'Уведомления отключены')}finally{await serviceInfo()}}),
+ push:changePush,
  checkDisk:()=>guarded(async()=>{await testWrite(adapter);saved('Запись и повторное чтение совпали')},'Проверяю запись…'),
  backup:()=>guarded(async()=>{
   try{await db.backup();ui.manualBackupError='';saved('Копия создана и прочитана повторно');await serviceInfo()}
