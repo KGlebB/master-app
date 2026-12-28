@@ -2,6 +2,7 @@ import {btn,esc,icon,ib,ordered,today} from './components.mjs'
 import {dueDay,dueTime,pastDue,clockTime} from './lib/schedule.mjs'
 import {placementOf,projectOf} from './lib/relations.mjs'
 import {zoned,calendarStats} from './lib/calendar-time.mjs'
+import {nextPskguCheck,pskguServerFresh} from './lib/pskgu.mjs'
 
 // Dates in the view are civil dates. Only the timestamps of actual intervals
 // and classes are converted to the service zone. A task's due field is local.
@@ -264,6 +265,17 @@ function rowsForDay(rows,date,cal){
   }).join(''):'<p>Нет записей</p>')+'</section>'
 }
 
+// The service display zone can differ from the university's schedule.
+// Keep both views of the server clock on Moscow dates, including midnight.
+export function pskguCheckDetails(status,now=Date.now()){
+ if(status?.mode!=='server')return null
+ const next=zoned(nextPskguCheck(now),'Europe/Moscow')
+ const relative=dueDay(next)===dueDay(zoned(now,'Europe/Moscow'))?'сегодня':'завтра'
+ const time=dueTime(next)+' МСК',stale=!pskguServerFresh(status,now)
+ return {stale,schedule:'Ежедневно в 07:30 и 18:15 МСК',report:stale?'Отчёт устарел':'Актуален',
+  next:short(dueDay(next))+' · '+time,hint:'Следующая проверка '+relative+' в '+time}
+}
+
 function syncInfo(cal,zone){
  const status=cal.status||{},now=Date.now()
  const stamp=iso=>{
@@ -279,11 +291,8 @@ function syncInfo(cal,zone){
   if(r.cancelled||r.unverified||dueDay(zoned(r.start,university))>status.to)return best
   return !best||Date.parse(r.start)>Date.parse(best.start)?r:best
  },null)
- const age=now-Date.parse(status.checkedAt)
- const stale=status.mode==='server'&&!(age>=0&&age<45*60000)
- const problem=status.error||cal.error?'Ошибка обновления':stale?'Отчёт устарел':''
- const report=status.mode==='server'?(stale?'Нет свежего отчёта за 45 минут':'Получен за последние 45 минут'):
-  status.mode==='browser'?'Проверка в браузере':'Нет данных'
+ const server=pskguCheckDetails(status,now)
+ const problem=status.error||cal.error?'Ошибка обновления':server?.stale?server.report:''
  const history=Array.isArray(status.history)?status.history.filter(h=>{
   const at=Date.parse(h?.at)
   return typeof h?.ok==='boolean'&&at>now-86400000&&at<=now
@@ -295,8 +304,11 @@ function syncInfo(cal,zone){
  const bounds=valid(status.from)&&valid(status.to)?short(status.from)+' – '+short(status.to):'Нет данных'
  const line=(k,v)=>'<div><dt>'+k+'</dt><dd>'+esc(v)+'</dd></div>'
  return '<div class="cal-info"><details data-preserve="schedule" class="cal-source"><summary>'+icon('GraduationCap',18)+
-  '<span>ПсковГУ · '+esc(text)+(problem?' <b>· '+problem+'</b>':'')+'</span>'+icon('ChevronDown',14)+'</summary>'+
-  '<div class="cal-report"><dl>'+line('Отчёт сервера',report)+line('Попытки за 24 часа',attempts)+
+  '<span>ПсковГУ · '+esc(text)+(problem?' <b>· '+problem+'</b>':'')+
+  (server?'<br><small>'+esc(server.hint)+'</small>':'')+'</span>'+icon('ChevronDown',14)+'</summary>'+
+  '<div class="cal-report"><dl>'+(server?line('График проверок',server.schedule)+line('Следующий запуск',server.next)+
+  line('Отчёт сервера',server.report):line('Источник',status.mode==='browser'?'Браузер':'Нет данных'))+
+  line('Попытки за 24 часа',attempts)+
   line('Последняя попытка',stamp(status.checkedAt))+line('Успешная проверка',stamp(status.successAt))+
   line('Последнее изменение',stamp(status.changedAt))+line('Период расписания',bounds)+
   (status.error?line('Ошибка',status.error):'')+'</dl>'+
@@ -304,7 +316,7 @@ function syncInfo(cal,zone){
   (latest?btn('calOpen','Последнее занятие'+icon('ArrowRight',14),'textlink cal-last',dueDay(zoned(latest.start,zone)),
    'Последнее занятие · '+stamp(latest.start)):'')+
   '<div class="cal-sync">'+btn('calChanges',icon('History',16)+'Изменения'+(cal.unread?' <span class="badge">'+esc(cal.unread)+'</span>':''),'textlink')+
-  ib('calSync','RefreshCw','Обновить календарь')+'</div></div>'
+  ib('calSync','RefreshCw',server?'Обновить календарь с Яндекс Диска':'Обновить календарь')+'</div></div>'
 }
 function duration(mins){
  const n=Math.round(mins)

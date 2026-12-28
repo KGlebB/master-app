@@ -5,6 +5,7 @@ import {subfolder} from './lib/local.mjs'
 import {CalendarStore} from './lib/calendar-store.mjs'
 import {zoned,utc} from './lib/calendar-time.mjs'
 import {refreshPskgu} from './lib/pskgu.mjs'
+import {pskguCheckDetails} from './calendar.mjs'
 
 const uuid=()=>crypto.randomUUID()
 const iso=()=>new Date().toISOString()
@@ -78,10 +79,13 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
    try{
     await store.refresh()
     collect()
-    const direct=ui.live&&localImport()&&(opening||forceSource)
-    const {schedule,status}=direct?await refreshPskgu(disk):
-     await Promise.all([optionalFile(disk,'schedule'),optionalFile(disk,'status')]).then(([schedule,status])=>({schedule,status}))
-    Object.assign(cal,readSchedule(schedule,status))
+    const [schedule,status]=await Promise.all([optionalFile(disk,'schedule'),optionalFile(disk,'status')])
+    // A browser preference may predate the server installation. A missed
+    // run or an old report must never turn an ordinary sync into a scrape.
+    const server=(status??cal.status).mode==='server'
+    const direct=ui.live&&!server&&(opening||forceSource)&&localImport()
+    const source=direct?await refreshPskgu(disk):{schedule,status}
+    Object.assign(cal,readSchedule(source.schedule,source.status))
     cal.error=''
    }catch(e){cal.error='Календарь не удалось обновить. '+(e instanceof SyntaxError?'Проверьте формат данных.':e.message)}
    finally{cal.loading=false;collect();render()}
@@ -278,18 +282,21 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
  }
  function sourceOptions(){
   const s=cal.status
-  const server=s.mode==='server'&&Date.now()-Date.parse(s.checkedAt)<45*60000
+  const server=pskguCheckDetails(s)
+  const offerBrowser=ui.live&&!server&&!cal.loading
   show('Расписание ПсковГУ','<a class="textlink" href="'+sourceURL+'" rel="noreferrer" target="_blank">Страница преподавателя '+icon('ExternalLink',15)+'</a>'+
-   label('Источник',!ui.live?'Деморежим':server?'Queue1407':localImport()?'При открытии':'Нет свежего отчёта сервера')+
+   label('Источник',!ui.live?'Деморежим':server?'Queue1407':cal.loading?'Загрузка…':localImport()?'Браузер при открытии':'Не настроен')+
+   (server?label('График проверок',server.schedule)+label('Следующий запуск',server.next)+
+    label('Отчёт сервера',server.report)+'<p>Кнопка обновления календаря загружает последнюю сохранённую версию с Яндекс Диска.</p>':'')+
    label('Последняя попытка',stamp(s.checkedAt,zone()))+label('Успешная проверка',stamp(s.successAt,zone()))+
    label('Последнее изменение',stamp(s.changedAt,zone()))+
    (s.from&&s.to?label('Проверенные даты',s.from+' — '+s.to):'')+
    (s.error||cal.error?'<p class="late">'+esc(s.error||cal.error)+'</p>':'')+
-   (ui.live?buttons(action('go','Уведомления на этом устройстве','service','Bell'))+
-    '<label class="choice"><input type="checkbox" name="auto" '+(localImport()?'checked':'')+'>Проверять при открытии на этом устройстве, если сервер недоступен</label>'+
-    '<p>Для прямой загрузки нужны доступ к ПсковГУ через VPN и разрешение сайта на чтение страницы из браузера. Если сервер работает, используются его данные.</p>':
-    '<p>Для автоматической загрузки подключите Яндекс Диск.</p>'),
-   ui.live?async d=>{
+   (ui.live?buttons(action('go','Уведомления на этом устройстве','service','Bell')):
+    '<p>Для автоматической загрузки подключите Яндекс Диск.</p>')+
+   (offerBrowser?'<label class="choice"><input type="checkbox" name="auto" '+(localImport()?'checked':'')+'>Проверять расписание в браузере при открытии</label>'+
+    '<p>Для прямой загрузки нужны доступ к ПсковГУ через VPN и разрешение сайта на чтение страницы из браузера. После подключения сервера проверки выполняет Queue1407.</p>':''),
+   offerBrowser?async d=>{
     localStorage.setItem(browserKey,d.auto?'yes':'no')
     modal.close();toast('')
     if(d.auto){await refresh(adapter,false,true);toast(cal.error||cal.status.error||'Расписание проверено')}
