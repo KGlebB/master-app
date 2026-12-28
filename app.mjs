@@ -5,10 +5,10 @@ import {isCallback,connect,openDisk,testWrite,redirect} from './connection.mjs'
 import {probe} from './lib/probe.mjs'
 import {awaitingPair,completePair,parsePair,setupPair,cancelPair} from './lib/pair.mjs'
 import {togglePush,pushStatus} from './lib/notifications.mjs'
-import {esc,icon,btn,ib,link,statuses,priorities,owners,sections,options,dateTime,empty,taskRow,events,attention,dashboard,today,dot} from './views.mjs'
+import {esc,icon,btn,ib,link,statuses,assignmentStatuses,priorities,agents,owners,sections,options,dateTime,empty,taskRow,events,eventTitle,attention,dashboard,today,dot} from './views.mjs'
 
 const $=sel=>document.querySelector(sel),app=$('#app'),modal=$('#modal')
-const ui={page:'home',home:'all',owner:'me',filter:'active',projectFilter:'',project:'',prTab:'active',log:'dot',limit:60,live:false,read:null,write:null,failed:'',health:null,backups:null,backupLimit:5}
+const ui={page:'home',filter:'active',projectFilter:'',project:'',prTab:'active',agent:'dot',log:'assignments',agentFilter:'all',agentProject:'',limit:60,live:false,read:null,write:null,failed:'',health:null,backups:null,backupLimit:5}
 let adapter,db,toastTimer,busy=false,formAction
 const id=()=>crypto.randomUUID()
 const task=v=>db.state.tasks.find(t=>t.id===v)
@@ -76,19 +76,18 @@ const moreFields=t=>'<label>Описание<textarea rows="2" name="notes" maxl
 const group=(...controls)=>'<div class="pair">'+controls.join('')+'</div>'
 const labels=records=>Object.fromEntries([['','Без привязки'],...records.map(p=>[p.id,p.title])])
 const archive=(t,kind)=>t.id?btn('archive',icon(t.archived?'ArchiveRestore':'Archive',16)+(t.archived?'Вернуть':'В архив'),'textlink',kind+'/'+t.id):''
-function editTask(t={},preset=''){
- const key=t.id||id(),initial=t.owner||preset||(ui.page==='tasks'&&ui.owner==='dot'?'dot':'me')
- const refs=t.projectIds||[ui.project||(ui.page==='tasks'?ui.projectFilter:'')].filter(Boolean)
+function editTask(t={},preset='me'){
+ const key=t.id||id(),owner=t.owner||preset,agent=agents[owner]
+ const refs=t.projectIds||[ui.project||(ui.page==='tasks'?ui.projectFilter:ui.page==='log'&&agent?ui.agentProject:'')].filter(Boolean)
  const choices=db.state.projects.filter(p=>!p.archived||refs.includes(p.id))
- show(t.id?'Задача':'Новая задача',
+ show(agent?(t.id?'Поручение':'Новое поручение')+' · '+agent.name:t.id?'Задача':'Новая задача',
   field('title','Название',t.title,'text','required maxlength="300" placeholder="Что нужно сделать?"')+
-  group(select('owner','Исполнитель',{me:'Я',dot:'dot'},initial),select('status','Статус',statuses,t.status))+
-  '<p id="dotHelp" '+(initial==='dot'?'':'hidden')+'>Запись учитывает работу dot. Поручения передавайте в диалоге.</p>'+
+  select('status','Статус',agent?assignmentStatuses:statuses,t.status)+
+  (agent?'<p>Поручение передайте в диалоге с '+esc(agent.name)+'. Здесь ведётся учёт работы.</p>':'')+
   group(field('due','Срок',t.due,'date'),select('priority','Приоритет',priorities,t.priority))+
   (choices.length?'<fieldset><legend>Проекты</legend>'+choices.map(p=>'<label class="chip"><input type="checkbox" name="projectIds" value="'+esc(p.id)+'" '+(refs.includes(p.id)?'checked':'')+'>'+dot(p)+esc(p.title)+'</label>').join('')+'</fieldset>':'')+
   moreFields(t)+(t.id?'<div class="boxid">ID '+esc(t.id)+' '+link(t.url)+'</div>'+btn('history',icon('History',16)+'История','textlink',t.id):''),
-  saveForm('task',key,t.id?t:undefined,(d,a)=>({...d,projectIds:a.getAll('projectIds')})),t.id?'Сохранить':'Создать задачу',archive(t,'task'))
- modal.querySelector('[name=owner]').onchange=e=>$('#dotHelp').hidden=e.target.value!=='dot'
+  saveForm('task',key,t.id?t:undefined,(d,a)=>({...d,...(!t.id?{owner}:{}),projectIds:a.getAll('projectIds')})),t.id?'Сохранить':agent?'Создать поручение':'Создать задачу',archive(t,'task'))
 }
 function editProject(p={}){
  show(p.id?'Изменить проект':'Новый проект',field('title','Название',p.title,'text','required maxlength="250"')+
@@ -106,27 +105,29 @@ function receive(){
    const key=await acceptEntry(db,entry,data.confirmed==='on')
    saved()
    show('Запись подтверждена','<p>'+esc(entry.patch.title)+'</p><code>'+esc(key)+'</code>'+
-    (entry.kind==='task'?btn('editTask','Открыть задачу','outline',key):''))
+    (entry.kind==='task'?btn('editTask',agents[entry.patch.owner]?'Открыть поручение':'Открыть задачу','outline',key):''))
   },'Записать')
 }
 const authorName=a=>a==='dot'?'dot':a==='chatgpt'?'ChatGPT':'владелец'
 function newEvent(taskId=''){
+ const personal=task(taskId)?.owner==='me'
+ const targets=db.state.tasks.filter(t=>personal?t.id===taskId:t.owner===ui.agent)
  show('Добавить запись',btn('receive',icon('MessagesSquare')+'Из диалога','textlink')+field('title','Событие','','text','required maxlength="300"')+
  field('at','Когда это произошло (время устройства)','','datetime-local')+
- group(select('taskId','Задача',labels(db.state.tasks),taskId),select('projectId','Проект',labels(db.state.projects)))+moreFields({})+
+ group(select('taskId',personal?'Задача':'Поручение '+agents[ui.agent].name,personal?{[taskId]:task(taskId).title}:labels(targets),taskId),select('projectId','Проект',labels(db.state.projects)))+moreFields({})+
  '<p>Автор записи — владелец. Пустое время означает момент сохранения.</p>',
  saveForm('event',id(),undefined,d=>({...d,at:d.at?new Date(d.at).toISOString():''})),'Добавить')
 }
 function openEvent(e){
  const t=task(e.taskId),p=project(e.projectId)
- show('Запись журнала','<h3>'+esc(e.title)+'</h3><p class="notes">'+esc(e.notes)+'</p><p>Автор — '+authorName(e.author)+'<br>Событие — '+dateTime(e.at)+'<br>Записано — '+dateTime(e.recordedAt)+'</p>'+
+ show('Запись журнала','<h3>'+esc(eventTitle(e,t))+'</h3><p class="notes">'+esc(e.notes)+'</p><p>Автор — '+authorName(e.author)+'<br>Событие — '+dateTime(e.at)+'<br>Записано — '+dateTime(e.recordedAt)+'</p>'+
  (e.changes?.due!==undefined?'<p>Срок — '+esc(e.changes.due||'без срока')+'</p>':'')+
- (e.changes?.status?'<p>Статус — '+statuses[e.changes.status]+'</p>':'')+
+ (e.changes?.status?'<p>Статус — '+(agents[t?.owner]?assignmentStatuses:statuses)[e.changes.status]+'</p>':'')+
  link(e.url)+(t?btn('editTask',icon('SquareCheckBig')+esc(t.title),'notice',t.id):'')+
  (p?btn('project',icon('Folder')+esc(p.title),'notice',p.id):''))
 }
 function search(){
- show('Поиск','<input aria-label="Запрос" type="search" placeholder="Задачи, проекты и события"><div id="found"></div>')
+ show('Поиск по всем разделам','<input aria-label="Запрос" type="search" placeholder="Проекты, поручения, задачи и события"><div id="found"></div>')
  const input=modal.querySelector('input')
  input.oninput=()=>{
   const q=input.value.trim().toLocaleLowerCase()
@@ -162,7 +163,7 @@ function welcome(error=''){
  document.title='Мастер-апп · Вход'
  app.innerHTML='<div class="welcome"><section><div class="vista"></div><div class="signin">'+
  '<div class="brand"><img src="./mark.svg" width="40" height="40" alt="">Мастер-апп</div>'+
- '<h1>Ваши задачи и проекты</h1><p>Войдите, чтобы открыть личные задачи, поручения dot и журнал работы на всех устройствах.</p>'+
+ '<h1>Личное пространство</h1><p>Войдите, чтобы открыть проекты, агентов и личные задачи на любом устройстве.</p>'+
  (error?'<p role="alert" class="late">'+esc(error)+'</p>':'')+
  btn('signin','<span class="ya" aria-hidden="true">Я</span>Войти через Яндекс ID','primary')+
  btn('demo','Открыть демоверсию'+icon('ArrowRight',16),'textlink')+
@@ -274,18 +275,61 @@ function conflict(v){
  c.values.map((x,i)=>'<label class="choice"><input required type="radio" name="choice" value="'+i+'">'+esc(value(x)||'Пустое значение')+'</label>').join(''),
  async d=>{await db.resolve(c.id,c.values[d.choice]);saved()})
 }
+function create(){
+ const choice=(action,label,symbol,value='')=>btn(action,icon(symbol,20)+label+icon('ChevronRight',16),'notice',value)
+ show('Создать','<div class="create-menu">'+choice('addProject','Проект','FolderOpen')+
+  choice('addAssignment','Поручение для '+agents[ui.agent].name,'Bot',ui.agent)+
+  choice('addTask','Личная задача','SquareCheckBig')+choice('addEvent','Запись журнала','History')+'</div>')
+}
+const instructions=[
+ 'Учитывай мои поручения в «Мастер-апп» в разделе «Агенты → dot». На каждое поручение заводи одну карточку.',
+ 'В журнал вноси только основные этапы. Обновляй статус карточки, отмечай вопросы ко мне и добавляй ссылку на результат.',
+ 'Личные задачи добавляй по моей просьбе. Свои предложения и задачи из Gmail вноси только с моим подтверждением. Из письма сохраняй только задачу и срок.',
+ 'Если доступ к сайту временно пропал, продолжай работу. Позже сверь журнал с диалогом и восполни пропуски без дублей.'
+]
+function agentHelp(){
+ show('Как работает dot','<p>Давайте поручения в чате. При доступе к сайту dot может вести учёт самостоятельно.</p>'+
+  '<ol class="guide"><li>На каждое поручение dot заводит одну карточку и обновляет её статус.</li>'+
+  '<li>В журнале отмечает основные этапы и вопросы к вам. В карточке оставляет ссылку на результат.</li>'+
+  '<li>Если доступа нет, попросите у dot запись JSON и вставьте её через «Добавить запись → Из диалога».</li></ol>'+
+  '<details class="prompt"><summary>Инструкция для чата с dot</summary><p class="notes">'+esc(guideText())+'</p></details>'+
+  btn('copyGuide',icon('Copy',16)+'Скопировать инструкцию','outline')+'<span role="status" id="copyResult"></span>')
+}
+function guideText(){
+ return 'Открой '+redirect+' после моего входа в Яндекс ID. '+instructions.join(' ')+
+  ' Если у тебя нет доступа к сайту, дай мне одну строку JSON для импорта через «Добавить запись → Из диалога». Формат поручения — {"type":"task","key":"unique_123","title":"Текст поручения"}. Для каждого нового поручения создай уникальный key, например UUID. При повторе используй тот же ключ и те же данные. Для этапа укажи type «event», новый key, title и taskId карточки. Для личной задачи используй type «personal», новый key, title и при наличии due в формате ГГГГ-ММ-ДД.'
+}
+async function copyGuide(){
+ const feedback=$('#copyResult')
+ try{
+  await navigator.clipboard.writeText(guideText())
+  feedback.textContent='Инструкция скопирована'
+ }catch{
+  if(!feedback.isConnected)return
+  modal.querySelector('.prompt').open=true
+  feedback.textContent='Скопируйте текст инструкции вручную.'
+ }
+}
+function allEvents(limit=40){
+ show('Вся история',events(db.state.events.slice(0,limit),db.state)+
+  (db.state.events.length>limit?btn('allEvents','Показать ещё','more',String(limit+40)):''))
+}
 const actions={
  menu:()=>document.body.classList.toggle('menu'),close:()=>modal.close(),
- go:v=>{if(v==='tasks')Object.assign(ui,{filter:'active',projectFilter:''});go(v)},
- home:v=>{ui.home=v;render()},owner:v=>{ui.owner=v;render()},
+ go:v=>{
+  if(v==='tasks')Object.assign(ui,{filter:'active',projectFilter:''})
+  if(v==='log')Object.assign(ui,{log:'assignments',agentFilter:'all',agentProject:'',limit:60})
+  if(v==='projects')ui.prTab='active'
+  go(v)
+ },
+ create,agentHelp,copyGuide,allEvents:v=>allEvents(Number(v)||40),
+ agent:v=>{ui.agent=v;actions.go('log')},
  log:v=>{ui.log=v;ui.limit=60;render()},more:()=>{ui.limit+=60;render()},
- mine:()=>{Object.assign(ui,{owner:'me',filter:'all',projectFilter:''});go('tasks')},
- metric:v=>{Object.assign(ui,{owner:'all',filter:v,projectFilter:''});go('tasks')},
  prTab:v=>{ui.prTab=v;render()},project:v=>go('projects',v),projects:()=>go('projects'),
  addProject:()=>editProject(),editProject:v=>editProject(project(v)),
- addTask:v=>editTask({},v),editTask:v=>editTask(task(v)),
+ addTask:()=>editTask(),addAssignment:v=>editTask({},v),editTask:v=>editTask(task(v)),
  addEvent:v=>newEvent(v),event:v=>openEvent(db.state.events.find(e=>e.id===v)),
- history:v=>show('История задачи',btn('addEvent',icon('Plus')+'Добавить запись','outline',v)+events(db.state.events.filter(e=>e.taskId===v),db.state)),
+ history:v=>show(agents[task(v)?.owner]?'История поручения':'История задачи',btn('addEvent',icon('Plus')+'Добавить запись','outline',v)+events(db.state.events.filter(e=>e.taskId===v),db.state)),
  search,conflict,receive,
  alerts:()=>show('Требует внимания',attention(db.state,ui,true).html),
  connect:()=>login(),probe:confirmProbe,pair,
@@ -312,7 +356,8 @@ const actions={
  verify:v=>guarded(async()=>{
   const state=await db.verifyBackup(v)
   toast('')
-  show('Копия проверена','<p>Задач — '+state.tasks.length+'<br>Проектов — '+state.projects.length+'<br>Событий — '+state.events.length+'</p><p>Восстановление создаст отдельную папку для сверки. Рабочие записи сохранятся.</p>',
+  const personal=state.tasks.filter(t=>t.owner==='me').length
+  show('Копия проверена','<p>Личных задач — '+personal+'<br>Поручений — '+(state.tasks.length-personal)+'<br>Проектов — '+state.projects.length+'<br>Событий — '+state.events.length+'</p><p>Восстановление создаст отдельную папку для сверки. Рабочие записи сохранятся.</p>',
    async()=>{const name='restores/'+id();await adapter.ensureDir(name);await db.restore(v,subfolder(adapter,name));toast('');show('Сверка пройдена','<p>Создана отдельная копия в '+(ui.live?'папке приложения на Диске':'деморежиме')+'.</p><code>'+esc(name)+'</code>')},'Восстановить отдельно')
  },'Проверяю копию…')
 }
@@ -326,7 +371,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape')document.body.classList.remove('menu')
  if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();if(db&&!ui.recovery&&!modal.open&&!busy)search()}
 })
-app.onchange=e=>{if(['filter','projectFilter'].includes(e.target.id)){ui[e.target.id]=e.target.value;render()}}
+app.onchange=e=>{if(['filter','projectFilter','agentFilter','agentProject'].includes(e.target.id)){ui[e.target.id]=e.target.value;render()}}
 function route(){
  const key=location.hash.match(/^#task\/([\w-]+)$/)?.[1]
  if(key)sessionStorage.setItem('masterapp.target',key)

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 150" fill="none">
+<defs>
+ <linearGradient id="gold" x1="0" x2="1" y1=".25" y2=".35"><stop stop-color="#ffb231"/><stop offset=".29" stop-color="#ffe68c"/><stop offset=".58" stop-color="#ffce52"/><stop offset=".9" stop-color="#ff9d18"/><stop offset="1" stop-color="#ffba40"/></linearGradient>
+ <linearGradient id="rim" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#ffe89f"/><stop offset=".5" stop-color="#ffb730"/><stop offset="1" stop-color="#ed7c10"/></linearGradient>
+ <radialGradient id="bead" cx=".3" cy=".25" r=".8"><stop stop-color="#ffe9a3"/><stop offset=".5" stop-color="#ffb324"/><stop offset="1" stop-color="#eb8214"/></radialGradient>
+ <filter id="shadow" x="-40%" y="-200%" width="180%" height="500%"><feGaussianBlur stdDeviation="6"/></filter>
+</defs>
+<ellipse cx="91" cy="134" rx="42" ry="6" fill="#c57804" opacity=".23" filter="url(#shadow)"/>
+<g transform="rotate(16 91 75)">
+ <circle cx="90" cy="24" r="12" fill="url(#bead)"/>
+ <path d="M37 100C53 84 52 82 52 61a38 38 0 1 1 76 0c0 21 0 23 15 39z" fill="url(#gold)" stroke="#ffb440"/>
+ <path d="M62 60Q64 39 83 35" stroke="#fff7c9" stroke-linecap="round" stroke-width="5.5" opacity=".68"/>
+ <rect x="33" y="94" width="114" height="21" rx="10" fill="url(#rim)"/>
+ <ellipse cx="90" cy="111" rx="52" ry="8" fill="#d5650c" stroke="#ffb342" stroke-width="2"/>
+ <circle cx="90" cy="113" r="14.5" fill="url(#bead)"/>
+ <path d="M44 45q-9 10-9 26m-2-32q-11 11-11 29m114-25q10 11 10 25m0-31q12 12 12 27" opacity=".82" stroke="#f9b541" stroke-width="4" stroke-linecap="round"/>
+</g>
+</svg>

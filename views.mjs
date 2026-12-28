@@ -6,19 +6,20 @@ export const btn=(action,content,cls='',value='',hint='')=>'<button type="button
 export const ib=(a,n,h,v='')=>btn(a,icon(n,19),'ib',v,h)
 export const link=url=>url?'<a rel="noopener noreferrer" target="_blank" class="textlink" href="'+esc(new URL(url).href)+'">'+icon('ExternalLink',15)+'Открыть ссылку</a>':''
 export const statuses={todo:'К выполнению',doing:'В работе',waiting:'Ожидание',done:'Завершена',error:'Ошибка'}
+export const assignmentStatuses={...statuses,done:'Завершено'}
 export const priorities={normal:'Обычный',high:'Высокий',low:'Низкий'}
-export const owners={me:'Мои задачи',dot:'Задачи dot'}
-export const sections={home:['Главная','LayoutGrid'],tasks:['Задачи','SquareCheckBig'],log:['Деятельность dot','Activity'],projects:['Проекты','FolderOpen'],service:['Состояние сервиса','HeartPulse']}
+// Owners are persisted in the existing journal. ChatGPT is an import source.
+export const agents={dot:{name:'dot',image:'assets/orbit.svg'}}
+export const owners={me:'Я',...Object.fromEntries(Object.entries(agents).map(([id,a])=>[id,a.name]))}
+export const sections={home:['Главная','LayoutGrid'],projects:['Проекты','FolderOpen'],log:['Агенты','Bot'],tasks:['Задачи','SquareCheckBig'],service:['Состояние сервиса','HeartPulse']}
 export const options=(obj,val)=>Object.entries(obj).map(([k,v])=>'<option value="'+esc(k)+'" '+(k===val?'selected':'')+'>'+esc(v)+'</option>').join('')
 export const dateTime=d=>d&&Number.isFinite(+new Date(d))?new Date(d).toLocaleString('ru',{dateStyle:'medium',timeStyle:'short'}):'Нет данных'
 export const empty=(text,n='Inbox')=>'<div class="empty">'+icon(n,26)+esc(text)+'</div>'
 export const open=t=>!t.archived&&t.status!=='done'
 export const ordered=tasks=>tasks.slice().sort((a,b)=>Number(a.status==='done')-Number(b.status==='done')||(a.due||'z').localeCompare(b.due||'z')||['high','normal','low'].indexOf(a.priority)-['high','normal','low'].indexOf(b.priority)||a.title.localeCompare(b.title,'ru'))
 export const isAttention=(t,day)=>open(t)&&((t.due&&t.due<=day)||t.status==='error'||(t.status==='waiting'&&t.owner==='dot'))
-export function today(settings,offset=0){
-  const parts=new Intl.DateTimeFormat('sv-SE',{timeZone:settings.timeZone||undefined,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
-  return dateKey(offset,new Date(parts+'T12:00:00'))
-}
+const dateInZone=(value,settings)=>new Intl.DateTimeFormat('sv-SE',{timeZone:settings.timeZone||undefined,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value))
+export const today=(settings,offset=0)=>dateKey(offset,new Date(dateInZone(Date.now(),settings)+'T12:00:00'))
 const colors=['#7b67e8','#18ad91','#4c83f3','#ed9a49','#ea7291','#2698b6']
 const color=p=>colors[({research:0,article:1,design:2,personal:3})[p.id]??(p.id.charCodeAt(0)+p.id.charCodeAt(1)||0)%colors.length]
 export const dot=p=>'<i class="dot" style="--c:'+color(p)+'"></i>'
@@ -29,28 +30,34 @@ const projectName=p=>dot(p)+esc(p.title)
 const badge=n=>'<span class="badge">'+n+'</span>'
 export function taskRow(t,state,showOwner=false){
  const done=t.status==='done',day=today(state.settings), late=t.due&&t.due<day&&!done
+ const agent=agents[t.owner]
  const projects=state.projects.filter(p=>t.projectIds.includes(p.id))
  const info=projects.map(p=>'<span>'+projectName(p)+'</span>').join('')+
- (showOwner?'<span>'+esc(t.owner==='dot'?'dot':'Я')+'</span>':'')+(t.status!=='todo'?'<span class="s-'+t.status+'">'+statuses[t.status]+'</span>':'')
+ (showOwner?'<span>'+esc(agent?'Поручение · '+agent.name:'Моя задача')+'</span>':'')+(t.status!=='todo'||agent?'<span class="s-'+t.status+'">'+(agent?assignmentStatuses:statuses)[t.status]+'</span>':'')
  return '<div class="task '+(done?'done':'')+'">'+
  btn('toggle',done?icon('Check',14):'','check',t.id,(done?'Открыть повторно — ':'Завершить — ')+t.title)+
  btn('editTask','<strong>'+esc(t.title)+'</strong>'+(info?'<small>'+info+'</small>':''),'itemname',t.id)+
  btn('due',icon('CalendarDays',15)+dueText(t.due,day),'date '+(late?'late':t.due===day&&!done?'now':''),t.id,'Перенести срок — '+t.title)+
  btn('flag',icon('Flag',16),'flag '+t.priority,t.id,'Приоритет — '+priorities[t.priority])+
- ib('editTask','Ellipsis','Действия с задачей',t.id)+'</div>'
+ ib('editTask','Ellipsis',agent?'Действия с поручением':'Действия с задачей',t.id)+'</div>'
 }
 const rows=(tasks,state,showOwner)=>tasks.map(t=>taskRow(t,state,showOwner)).join('')||empty('Задач нет','CheckCheck')
+export const eventTitle=(e,task)=>agents[task?.owner]&&e.kind==='task'?e.title.replace(/^Задача · /,'Поручение · '):e.title
 export function events(items,state,compact=false){
+ const day=today(state.settings)
  return items.map(e=>{
   const task=state.tasks.find(t=>t.id===e.taskId)
-  const day=today(state.settings)
+  const agent=agents[task?.owner]
   const status=e.changes?.status
   const kind=task?.status==='waiting'?'wait':(status||task?.status)==='done'?'done':'doing'
   const when=dateTime(e.at)
-  const time=compact&&dateKey(0,e.at)===day?when.slice(-5):when
+  const time=compact?new Date(e.at).toLocaleString('ru',{timeZone:state.settings.timeZone||undefined,...(dateInZone(e.at,state.settings)===day?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short'})}):when
   const subject=(e.author==='dot'?'dot':e.author==='chatgpt'?'ChatGPT':'Владелец')+(task&&e.kind==='event'?' · '+task.title:'')
-  return btn('event','<span class="round '+kind+'">'+icon(({wait:'MessagesSquare',done:'CheckCheck',doing:'Activity'})[kind],16)+'</span><span class="eventbody"><strong>'+esc(e.title)+'</strong><small>'+esc(time)+(compact?'':' · '+esc(subject))+'</small>'+
-   (!compact&&e.notes?'<span class="excerpt">'+esc(e.notes)+'</span>':'')+'</span>','event',e.id)
+  const label=eventTitle(e,task)
+  const [symbol,style]=e.kind==='project'?['FolderOpen','folder']:agent?['Bot','agent']:task?['SquareCheckBig','personal']:['Activity','doing']
+  if(compact)return btn('event','<span class="round '+style+'">'+icon(symbol,16)+'</span><strong>'+esc(label)+'</strong><small>'+esc(time)+'</small>','event recent',e.id)
+  return btn('event','<span class="round '+kind+'">'+icon(({wait:'MessagesSquare',done:'CheckCheck',doing:'Activity'})[kind],16)+'</span><span class="eventbody"><strong>'+esc(label)+'</strong><small>'+esc(time)+' · '+esc(subject)+'</small>'+
+   (e.notes?'<span class="excerpt">'+esc(e.notes)+'</span>':'')+'</span>','event',e.id)
  }).join('')||empty('Пока нет событий','Activity')
 }
 export function staleReport(health,now=Date.now()){
@@ -67,52 +74,99 @@ export function attention(state,ui,full=false){
  const lines=items.map(t=>{
   const [kind,reason,symbol]=t.status==='error'?['late','Ошибка','CircleAlert']:t.due&&t.due<day?['late','Срок истёк · '+dueText(t.due,day).toLowerCase(),'Clock3']:t.status==='waiting'&&t.owner==='dot'?['wait','dot ждёт ответа','MessagesSquare']:['doing','Срок сегодня','CalendarDays']
   const projects=full?state.projects.filter(p=>t.projectIds.includes(p.id)).map(p=>esc(p.title)).join(' · '):''
-  return btn('editTask','<span class="round '+kind+'">'+icon(symbol,18)+'</span><span class="eventbody"><strong>'+esc(t.title)+'</strong><small class="'+kind+'">'+esc(reason)+'</small>'+(projects?'<small>'+projects+'</small>':'')+'</span>'+icon('ChevronRight',16),'notice',t.id)
+  const prefix=agents[t.owner]&&t.status!=='waiting'?agents[t.owner].name+' · ':''
+  return btn('editTask','<span class="round '+kind+'">'+icon(symbol,18)+'</span><span class="eventbody"><strong>'+esc(t.title)+'</strong><small class="'+kind+'">'+esc(prefix+reason)+'</small>'+(projects?'<small>'+projects+'</small>':'')+'</span>'+icon('ChevronRight',16),'notice',t.id)
  })
  const data=warnings.concat(lines)
  return {n:data.length,html:data.slice(0,full?undefined:2).join('')||empty('Всё в порядке','CheckCheck')}
 }
-function home(state,ui){
- const day=today(state.settings),act=state.tasks.filter(open)
- const due=act.filter(t=>t.due===day),late=act.filter(t=>t.due&&t.due<day)
- const finished=state.tasks.filter(t=>!t.archived&&t.status==='done')
- const mine=state.tasks.filter(t=>t.owner==='me'&&!t.archived)
- const list=ordered(mine.filter(t=>ui.home==='all'||(open(t)&&(ui.home==='next'?t.due>day:t.due===day))))
- const head=new Date(day+'T12:00').toLocaleDateString('ru',{day:'numeric',month:'long',weekday:'long'})
- const metric=(n,text,tag)=>btn('metric','<b>'+n+'</b><span>'+text+'</span>','metric',tag)
- const alerts=attention(state,ui)
- return '<section class="hero"><h2>'+head[0].toUpperCase()+head.slice(1)+'</h2><div class="metrics">'+
- metric(due.length,'На сегодня','today')+metric(late.length,'Просрочено','late')+metric(finished.length,'Выполнено','done')+
- '</div></section><div class="columns"><section class="panel mine">'+title('Мои задачи',ib('addTask','Plus','Добавить личную задачу','me'))+
- tabs('home',{all:'Все',today:'Сегодня',next:'Предстоящие'},ui.home)+
- rows(list.slice(0,6),state)+btn('mine','Все мои задачи'+icon('ArrowRight',16),'more')+'</section><div class="rightcol"><section class="panel">'+
- title('Требует внимания',btn('alerts',badge(alerts.n),'','', 'Все уведомления'))+alerts.html+
- '</section><section class="panel">'+title('Деятельность dot',ib('go','ArrowRight','Открыть журнал','log'))+
- events(state.events.filter(e=>e.author==='dot').slice(0,3),state,true)+'</section></div></div>'
+const plural=(n,forms)=>forms[n%100>=11&&n%100<=14?2:n%10===1?0:n%10>=2&&n%10<=4?1:2]
+function calendar(settings){
+ const day=new Date(today(settings)+'T12:00'),weekday=day.toLocaleDateString('ru',{weekday:'long'})
+ const date=day.toLocaleDateString('ru',{day:'numeric',month:'long'})
+ const index=(day.getDay()+6)%7
+ const week=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map((name,i)=>{
+  const d=new Date(day)
+  d.setDate(day.getDate()+i-index)
+  return '<span'+(i===index?' aria-current="date"':'')+'>'+name+'<b>'+d.getDate()+'</b></span>'
+ }).join('')
+ return '<section class="tile calendar" aria-label="Текущая неделя"><span>'+weekday[0].toUpperCase()+weekday.slice(1)+'</span><h2>'+date+'</h2><div class="week">'+week+'</div></section>'
+}
+const tileTitle=label=>'<span class="tile-title">'+label+'<span class="jump">'+icon('ArrowUpRight',18)+'</span></span>'
+function home(state,ui,alerts){
+ const count=(items,f)=>items.filter(f).length
+ const projects=count(state.projects,p=>!p.archived)
+ const mine=count(state.tasks,t=>t.owner==='me'&&open(t))
+ const team=Object.values(agents)
+ const tile=(key,n,caption,image)=>btn('go',tileTitle(sections[key][0])+
+  '<span class="figure"><b>'+n+'</b><span>'+esc(caption)+'</span></span><img src="./assets/'+image+'.svg" alt="">','tile destination '+key,key)
+ const health=ui.health||{}
+ const report=health.error||staleReport(health)?'Проверить':health.lastRunAt?'Отчёт в '+dateTime(health.lastRunAt).slice(-5):health.assigned?'Ожидается':'Нет отчёта'
+ const last=ui.read?dateTime(ui.read).slice(-5):'Нет данных'
+ const serviceLine=(label,value,symbol,warn=false)=>'<span class="status-line'+(warn?' caution':'')+'">'+icon(symbol,16)+label+'<b>'+esc(value)+'</b></span>'
+ const important=alerts.n?plural(alerts.n,['уведомление','уведомления','уведомлений']):'Всё в порядке'
+ const headline=alerts.n?'Требует внимания':'Уведомления'
+ const recent=state.events.slice(0,3)
+ return '<div class="bento">'+calendar(state.settings)+
+  btn('alerts',tileTitle(headline)+
+   '<span class="figure"><b>'+alerts.n+'</b><span>'+important+'</span></span><img src="./assets/bell.svg" alt="">','tile destination attention'+(alerts.n?' raised':''))+
+  tile('projects',projects,plural(projects,['активный проект','активных проекта','активных проектов']),'folders')+
+  tile('log',team.length,team.map(a=>a.name).join(', '),'orbit')+
+  tile('tasks',mine,plural(mine,['открытая задача','открытые задачи','открытых задач']),'checklist')+
+  '<section class="tile activity">'+title('Последние события',btn('allEvents','Все'+icon('ArrowRight',15),'textlink','','Вся история'))+
+  (recent.length?events(recent,state,true):empty('Здесь появятся первые изменения','History'))+'</section>'+
+  btn('go',tileTitle('Состояние сервиса')+'<span class="service-lines">'+
+   serviceLine('Хранилище',ui.live?'Яндекс Диск':'Демо-режим',ui.live?'Cloud':'Monitor')+
+   serviceLine('Обновлено',ui.failed?'Ошибка':last,'RefreshCw',!!ui.failed)+
+   serviceLine('Фоновые операции',ui.live?report:'Недоступны','Activity',!!health.error||staleReport(health))+
+  '</span>','tile status-tile','service')+'</div>'
+}
+const filters={active:'Открытые',all:'Все статусы',today:'На сегодня',late:'Просроченные'}
+function workList(state,owner,filter,projectFilter,forAgent=false){
+ const day=today(state.settings)
+ const choices={...filters,...(forAgent?assignmentStatuses:statuses),archived:'Архив'}
+ const tasks=ordered(state.tasks.filter(t=>t.owner===owner&&(filter==='archived'?t.archived:!t.archived)&&
+  (filter==='active'?open(t):filter==='today'?open(t)&&t.due===day:filter==='late'?open(t)&&t.due&&t.due<day:filter==='all'||filter==='archived'||t.status===filter)&&
+  (!projectFilter||t.projectIds.includes(projectFilter))))
+ return '<div class="filters"><select aria-label="Фильтр по статусу" id="'+(forAgent?'agentFilter':'filter')+'">'+options(choices,filter)+
+ '</select><select aria-label="Фильтр по проекту" id="'+(forAgent?'agentProject':'projectFilter')+'"><option value="">Все проекты</option>'+state.projects.map(p=>options({[p.id]:p.title},projectFilter)).join('')+'</select>'+badge(tasks.length)+'</div>'+
+ (tasks.length?rows(tasks,state):empty(forAgent?'Поручений нет':'Задач нет',forAgent?'Bot':'CheckCheck'))
 }
 function taskPage(state,ui){
- const day=today(state.settings)
- const tasks=ordered(state.tasks.filter(t=>(ui.owner==='all'||ui.owner===t.owner)&&(ui.filter==='archived'?t.archived:!t.archived)&&
-  (ui.filter==='active'?open(t):ui.filter==='today'?open(t)&&t.due===day:ui.filter==='late'?open(t)&&t.due&&t.due<day:ui.filter==='all'||ui.filter==='archived'||t.status===ui.filter)&&
-  (!ui.projectFilter||t.projectIds.includes(ui.projectFilter))))
- return '<section class="panel">'+tabs('owner',{...owners,all:'Все задачи'},ui.owner)+
- '<div class="filters"><select aria-label="Фильтр по статусу" id="filter">'+options({active:'Открытые',all:'Все статусы',today:'На сегодня',late:'Просроченные',...statuses,archived:'Архив'},ui.filter)+
- '</select><select aria-label="Фильтр по проекту" id="projectFilter"><option value="">Все проекты</option>'+state.projects.map(p=>options({[p.id]:p.title},ui.projectFilter)).join('')+'</select>'+badge(tasks.length)+'</div>'+
- rows(tasks,state,ui.owner==='all')+'</section>'
+ return '<section class="panel personal-list">'+workList(state,'me',ui.filter||'active',ui.projectFilter)+'</section>'
 }
 function logPage(state,ui){
- const items=state.events.filter(e=>ui.log==='all'||(ui.log==='manual'?e.author==='me'&&e.kind==='event':e.author==='dot'||(e.kind==='event'&&state.tasks.find(t=>t.id===e.taskId)?.owner==='dot')))
- return '<section class="panel log">'+tabs('log',{dot:'События dot',manual:'Мои записи',all:'Вся история'},ui.log)+events(items.slice(0,ui.limit),state)+(items.length>ui.limit?btn('more','Показать ещё','more'):'')+'</section>'
+ const agentId=ui.agent||'dot',agent=agents[agentId]
+ const assignments=state.tasks.filter(t=>t.owner===agentId)
+ const active=assignments.filter(open)
+ const waiting=active.filter(t=>t.status==='waiting').length
+ const journal=ui.log==='journal'
+ let contents
+ if(journal){
+  const ids=new Set(assignments.map(t=>t.id))
+  const items=state.events.filter(e=>e.taskId?ids.has(e.taskId):e.kind==='event'&&(e.author===agentId||e.author==='me'))
+  const limit=ui.limit||60
+  contents=events(items.slice(0,limit),state)+(items.length>limit?btn('more','Показать ещё','more'):'')
+ }else contents=workList(state,agentId,ui.agentFilter||'all',ui.agentProject,true)
+ const roster=Object.keys(agents).length>1?'<div class="agent-roster">'+Object.entries(agents).map(([key,profile])=>
+  btn('agent',esc(profile.name),key===agentId?'current':'',key)).join('')+'</div>':''
+ return roster+'<section class="panel log"><div class="agent-heading"><img alt="" src="./'+agent.image+'"><div><h2>'+esc(agent.name)+'</h2><span>Открыто поручений — '+active.length+' · Ждут ответа — '+waiting+'</span></div>'+
+ btn('agentHelp',icon('CircleHelp',17)+'Как работает '+esc(agent.name),'textlink',agentId)+'</div>'+
+ '<div class="agent-bar">'+tabs('log',{assignments:'Поручения',journal:'Журнал'},journal?'journal':'assignments')+
+ btn('addAssignment',icon('Plus',16)+'Новое поручение','outline',agentId)+'</div>'+contents+'</section>'
 }
 const related=(p,s)=>ordered(s.tasks.filter(t=>!t.archived&&t.projectIds.includes(p.id)))
 function projectPage(state,ui){
  const project=state.projects.find(p=>p.id===ui.project)
  if(project){
-  const tasks=related(project,state)
+  const relatedItems=related(project,state)
+  const tasks=relatedItems.filter(t=>t.owner==='me')
+  const assignments=relatedItems.filter(t=>agents[t.owner])
   return btn('projects',icon('ArrowLeft',16)+'Все проекты','textlink back')+
    '<section class="panel detail">'+title(projectName(project),ib('editProject','Pencil','Изменить проект',project.id))+
    '<p>'+esc(project.stage)+'</p><p class="notes">'+esc(project.notes)+'</p>'+link(project.url)+'</section>'+
-   '<section class="panel">'+title('Задачи проекта '+badge(tasks.length),ib('addTask','Plus','Добавить задачу сюда'))+rows(tasks,state,true)+'</section>'
+   '<section class="panel">'+title('Мои задачи '+badge(tasks.length),ib('addTask','Plus','Добавить задачу сюда'))+rows(tasks,state)+'</section>'+
+   (assignments.length?'<section class="panel project-agents">'+title('Поручения агентам '+badge(assignments.length))+rows(assignments,state,true)+'</section>':'')
  }
  return '<section class="panel">'+tabs('prTab',{active:'Мои проекты',archived:'Архив'},ui.prTab)+
  '<div class="grid">'+(state.projects.filter(p=>p.archived===(ui.prTab==='archived')).map(p=>{
@@ -157,15 +211,13 @@ function service(state,ui){
 export function dashboard(state,ui){
  if(ui.recovery)return '<main class="recovery"><header><h1>Состояние сервиса</h1></header><div class="warning">'+esc(ui.failed)+
  btn('refresh','Повторить','textlink')+btn('connect','Войти заново','textlink')+'</div><article>'+service(state,ui)+'</article></main>'
- const active=state.tasks.filter(open),alerts=attention(state,ui)
+ const alerts=attention(state,ui)
  const page=ui.page
- const action=page==='projects'&&!ui.project?['addProject','Новый проект']:page==='log'?['addEvent','Добавить запись']:page==='service'?['refresh','Обновить']:['addTask','Новая задача']
- const content=({home,tasks:taskPage,log:logPage,projects:projectPage,service})[page](state,ui)
+ const action=({home:['create','Создать'],projects:ui.project?['addTask','Новая задача']:['addProject','Новый проект'],log:['addEvent','Добавить запись'],service:['refresh','Обновить'],tasks:['addTask','Новая задача']})[page]
+ const content=({home,tasks:taskPage,log:logPage,projects:projectPage,service})[page](state,ui,alerts)
  return '<aside><div class="brand"><img src="./mark.svg" width="35" height="35" alt="">Мастер-апп</div><nav>'+
- Object.entries(sections).map(([k,[name,n]])=>btn('go',icon(n,19)+name+(k==='tasks'?badge(active.length):''),k===page?'current':'',k)).join('')+
- '</nav><section class="fast"><div class="subtitle">Проекты'+ib('addProject','Plus','Добавить проект')+'</div>'+
- state.projects.filter(p=>!p.archived).sort((a,b)=>a.title.localeCompare(b.title,'ru')).slice(0,7).map(p=>btn('project',dot(p)+'<span>'+esc(p.title)+'</span>',p.id===ui.project?'current':'',p.id)).join('')+
- '</section><footer>'+btn('go',icon(ui.live?'CloudCheck':'Monitor',18)+(ui.live?'Яндекс Диск':'Демо-режим'),'mode','service')+
+ Object.entries(sections).map(([k,[name,n]])=>btn('go',icon(n,19)+name,k===page?'current':'',k)).join('')+
+ '</nav><footer>'+btn('go',icon(ui.live?'CloudCheck':'Monitor',18)+(ui.live?'Яндекс Диск':'Демо-режим'),'mode','service')+
  (ui.live?btn('refresh',icon('RefreshCw',16)+'Обновить','outline'):btn('connect',icon('Cloud',18)+'Подключить Диск','outline'))+'</footer></aside>'+
  '<div class="overlay" data-act="menu"></div><main><header>'+ib('menu','Menu','Меню')+'<h1>'+sections[page][0]+(ui.live?'':btn('connect','Демо · Подключить Диск','mobilemode'))+'</h1>'+
  btn('search',icon('Search',18)+'<span>Поиск</span><kbd>Ctrl K</kbd>','search','','Поиск')+

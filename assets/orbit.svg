@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 150" fill="none">
+<defs>
+ <radialGradient id="ball" cx=".36" cy=".19" r=".82"><stop stop-color="#f5eaff"/><stop offset=".27" stop-color="#d9bfff"/><stop offset=".64" stop-color="#a284ff"/><stop offset=".88" stop-color="#7b55e6"/><stop offset="1" stop-color="#b393ff"/></radialGradient>
+ <linearGradient id="mask" x1=".2" y1="0" x2=".8" y2=".92"><stop stop-color="#625693"/><stop offset=".52" stop-color="#2d215f"/><stop offset="1" stop-color="#160e3d"/></linearGradient>
+ <linearGradient id="ring" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#b698ff"/><stop offset=".5" stop-color="#f6eaff"/><stop offset="1" stop-color="#956cec"/></linearGradient>
+ <filter id="shadow" x="-40%" y="-200%" width="180%" height="500%"><feGaussianBlur stdDeviation="6"/></filter>
+ <path id="star" d="M0 -11Q1 -1 9 0Q1 1 0 11Q-1 1 -9 0Q-1 -1 0 -11"/>
+</defs>
+<ellipse cx="93" cy="134" rx="41" ry="6" fill="#6233df" opacity=".26" filter="url(#shadow)"/>
+<g transform="rotate(-22 90 76)">
+ <ellipse cx="90" cy="76" rx="78" ry="24" stroke="#ad91f6" stroke-width="2" opacity=".74"/>
+ <circle cx="90" cy="76" r="53" fill="url(#ball)"/>
+ <path d="M58 38Q82 19 107 30" stroke="#ffeeff" stroke-linecap="round" opacity=".72" stroke-width="3.8"/>
+ <ellipse cx="90" cy="77" rx="47" ry="49" stroke="#efe6ff" opacity=".29"/>
+ <path d="M12 76a78 24 0 0 0 156 0" stroke="url(#ring)" stroke-width="3.2" stroke-linecap="round"/>
+ <circle cx="149" cy="92" r="7.4" fill="url(#ball)"/>
+</g>
+<g transform="rotate(-9 84 66)">
+ <rect x="43" y="47" width="82" height="48" rx="24" fill="#7553ba" stroke="#f2deff" stroke-width="2.4"/>
+ <rect x="44" y="48" width="80" height="44" rx="22" fill="url(#mask)"/>
+ <path d="M53 58Q59 50 76 51" stroke="#cfd8ff" stroke-width="2" opacity=".55" stroke-linecap="round"/>
+ <path d="M67 64v10m30 -10v10" stroke="#eee8ff" stroke-width="9" stroke-linecap="round"/>
+</g>
+<use href="#star" x="145" y="25" fill="#9566ee"/><use href="#star" x="36" y="37" fill="#b49bfa"/>
+<circle cx="151" cy="99" r="3.2" fill="#baa1f7"/>
+</svg>

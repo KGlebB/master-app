@@ -42,7 +42,15 @@ jobs:
           assert.equal(copy.tasks.find(t=>t.id===task.id).status,'done')
           assert.equal(copy.tasks.length,db.state.tasks.length)
           for(const page of Object.keys(sections)){
-            assert.ok(dashboard(copy,{page,home:'all',owner:'all',filter:'all',limit:25,backups:[meta]}).includes('<main>'))
+            const html=dashboard(copy,{page,log:'assignments',filter:'all',limit:25,backups:[meta]})
+            assert.ok(html.includes('<main>'))
+            if(page==='home')assert.ok(html.includes('class="bento"'))
+            if(page==='log')assert.ok(html.includes('data-act="agentHelp"'))
+            if(page==='tasks'||page==='log'){
+              for(const row of copy.tasks){
+                assert.equal(html.includes('data-act="toggle" data-value="'+row.id+'"'),row.owner===(page==='tasks'?'me':'dot'))
+              }
+            }
           }
           JS
       - name: Collect static files
