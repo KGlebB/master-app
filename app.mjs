@@ -179,16 +179,28 @@ function confirmProbe(){
     '<strong>Общее время — '+((performance.now()-start)/1000).toFixed(1)+' с</strong><code>app:/'+esc(result.folder)+'</code>')
   },'Начать проверку')
 }
-async function serviceInfo(){
+async function updateHealth(force=false){
+ if(!ui.live||(!force&&Date.now()-(ui.healthChecked||0)<300000))return
  const read=async path=>{try{return JSON.parse(await adapter.read(path))}catch(e){if(e.status===404)return null;throw e}}
+ const current=ui.healthRequest=(ui.healthRequest||0)+1
+ let next
+ try{
+  const [worker,health]=await Promise.all([read('service/worker.json'),read('service/health.json')])
+  if(worker?.id&&worker.id===health?.id)next={...health,assigned:true}
+  else next=worker?.id?{id:worker.id,assigned:true,registeredAt:worker.registeredAt}:null
+ }catch{next={error:'Не удалось прочитать отчёт исполнителя.'}}
+ if(current!==ui.healthRequest)return
+ const changed=JSON.stringify(ui.health)!==JSON.stringify(next)
+ ui.health=next
+ ui.healthChecked=Date.now()
+ if(changed&&ui.page==='home'&&!modal.open)render()
+}
+async function serviceInfo(){
  try{ui.backups=await db.backups(ui.backupLimit);ui.backupWarnings=db.backupWarnings.length;ui.backupError=false}
  catch{ui.backupError=true;ui.backups=null}
  if(ui.live){
-  try{
-   const [worker,health]=await Promise.all([read('service/worker.json'),read('service/health.json')])
-   ui.health=worker?.id&&worker.id===health?.id?health:null
-  }catch{ui.health={error:'Не удалось прочитать отчёт исполнителя.'}}
-  ui.push=await pushStatus(adapter)
+  const [,push]=await Promise.all([updateHealth(true),pushStatus(adapter)])
+  ui.push=push
  }
  if(ui.page==='service')render()
 }
@@ -197,6 +209,7 @@ async function sync(){
  catch(e){ui.failed=e.message;throw e}
  finally{render()}
  if(ui.page==='service')await serviceInfo()
+ else await updateHealth()
 }
 function go(page,project=''){
  modal.close()
@@ -207,6 +220,7 @@ function go(page,project=''){
  render()
  window.scrollTo(0,0)
  if(page==='service')serviceInfo().catch(failure)
+ else if(page==='home')updateHealth().catch(failure)
 }
 function quick(kind,t,patch){
  const save=saveForm(kind,t.id,t)

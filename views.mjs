@@ -53,11 +53,17 @@ export function events(items,state,compact=false){
    (!compact&&e.notes?'<span class="excerpt">'+esc(e.notes)+'</span>':'')+'</span>','event',e.id)
  }).join('')||empty('Пока нет событий','Activity')
 }
+export function staleReport(health,now=Date.now()){
+ if(!health?.assigned)return false
+ const last=Date.parse(health.lastRunAt||health.registeredAt)
+ return !Number.isFinite(last)||now-last>=3600000
+}
 export function attention(state,ui,full=false){
  const day=today(state.settings)
  const items=ordered(state.tasks.filter(t=>isAttention(t,day)))
  const warnings=state.conflicts.map(c=>btn('conflict',icon('TriangleAlert')+'Выбрать версию поля','notice',c.id))
- if(ui.failed||ui.health?.error||ui.manualBackupError||ui.backupError)warnings.push(btn('go',icon('CircleAlert')+'Ошибка сервиса','notice','service'))
+ if(staleReport(ui.health))warnings.push(btn('go',icon('Clock3')+'Нет свежего отчёта исполнителя','notice','service'))
+ if(ui.failed||ui.health?.error||ui.manualBackupError||ui.backupError||ui.backupWarnings)warnings.push(btn('go',icon('CircleAlert')+'Ошибка сервиса','notice','service'))
  const lines=items.map(t=>{
   const [kind,reason,symbol]=t.status==='error'?['late','Ошибка','CircleAlert']:t.due&&t.due<day?['late','Срок истёк · '+dueText(t.due,day).toLowerCase(),'Clock3']:t.status==='waiting'&&t.owner==='dot'?['wait','dot ждёт ответа','MessagesSquare']:['doing','Срок сегодня','CalendarDays']
   const projects=full?state.projects.filter(p=>t.projectIds.includes(p.id)).map(p=>esc(p.title)).join(' · '):''
@@ -137,6 +143,8 @@ function service(state,ui){
  '<div class="actions">'+(disk?btn('checkDisk','Проверить запись и чтение','outline')+btn('probe','Проверить синхронизацию','outline')+btn('logout','Выйти','outline'):btn('connect','Подключить Диск','primary'))+btn('zone','Часовой пояс','outline')+'</div></section>'+copies+
  '<section class="panel">'+title('Фоновые операции',icon('Activity'))+
  '<p>Копирование и рассылка зависят от доступности настроенного компьютера.</p>'+
+ (staleReport(h)?'<p class="late">Нет свежего отчёта. Проверьте, работает ли исполнитель. Данные сайта остаются на Диске.</p>':'')+
+ (h.assigned?keyVal('Устройство','MasterApp '+String(h.id||'').slice(0,8)):'')+
  keyVal('Последний отчёт',dateTime(h.lastRunAt))+keyVal('Попытка копирования',dateTime(h.lastBackupAttemptAt))+keyVal('Последнее восстановление',dateTime(h.lastRestoreAt))+
  (disk?'<div class="actions">'+btn('pair','Подключить исполнителя','outline')+'</div>':'')+
  (h.error?'<p class="late">'+esc(h.error)+'</p>':'')+'</section>'+
