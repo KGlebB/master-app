@@ -3,6 +3,7 @@ import {clockTime,pastDue} from './lib/schedule.mjs'
 import {placementOf} from './lib/relations.mjs'
 import {scopeName} from './lib/planning.mjs'
 import {planning,taskRow,workList} from './planning.mjs'
+import {rentalStatus,rentalTile,rentalPanel} from './clore.mjs'
 import {esc,icon,btn,ib,link,statuses,assignmentStatuses,agents,sections,dateTime,empty,open,ordered,isAttention,dateInZone,today,dueText,tabs,title,badge} from './components.mjs'
 export * from './components.mjs'
 export {taskRow} from './planning.mjs'
@@ -42,7 +43,11 @@ export function attention(state,ui,full=false){
  }
  if(ui.dot?.pending?.length)warnings.push(btn('go',icon('CircleCheck')+'Личные задачи от dot на подтверждении — '+ui.dot.pending.length,'notice','log'))
  if(ui.dot?.failed||ui.dot?.errors?.length)warnings.push(btn('go',icon('CircleAlert')+'Проверить обмен с dot','notice','log'))
- if(staleReport(ui.health))warnings.push(btn('go',icon('Clock3')+'Нет свежего отчёта исполнителя','notice','service'))
+ const rental=rentalStatus(ui.health)
+ if(staleReport(ui.health))warnings.push(btn('go',icon('Clock3')+'Нет свежего отчёта исполнителя'+(rental?' · данные Clore.ai устарели':''),'notice','service'))
+ else if(rental)for(const reason of rental.alerts){
+  warnings.push(btn('go',icon('TriangleAlert')+'<span>Clore.ai · '+esc(reason)+'</span>','notice rental-alert','service'))
+ }
  if(ui.failed||ui.health?.error||ui.manualBackupError||ui.backupError||ui.backupWarnings)warnings.push(btn('go',icon('CircleAlert')+'Ошибка сервиса','notice','service'))
  const lines=items.map(t=>{
   const [kind,reason,symbol]=t.status==='error'?['late','Ошибка','CircleAlert']:pastDue(t.due,day,time)?['late','Срок истёк · '+dueText(t.due,day).toLowerCase(),'Clock3']:t.status==='waiting'&&t.owner==='dot'?['wait','dot ждёт ответа','MessagesSquare']:['doing','Срок сегодня','CalendarDays']
@@ -51,7 +56,7 @@ export function attention(state,ui,full=false){
   return btn('editTask','<span class="round '+kind+'">'+icon(symbol,18)+'</span><span class="eventbody"><strong>'+esc(t.title)+'</strong><small class="'+kind+'">'+esc(prefix+reason)+'</small>'+(projects?'<small>'+projects+'</small>':'')+'</span>'+icon('ChevronRight',16),'notice',t.id)
  })
  const data=warnings.concat(lines)
- return {n:data.length,html:data.slice(0,full?undefined:2).join('')||empty('Всё в порядке','CheckCheck')}
+ return {n:data.length,rental,html:data.slice(0,full?undefined:2).join('')||empty('Всё в порядке','CheckCheck')}
 }
 const plural=(n,forms)=>forms[n%100>=11&&n%100<=14?2:n%10===1?0:n%10>=2&&n%10<=4?1:2]
 function calendar(settings){
@@ -90,8 +95,8 @@ function home(state,ui,alerts){
   btn('go',tileTitle('Состояние сервиса')+'<span class="service-lines">'+
    serviceLine('Хранилище',ui.live?'Яндекс Диск':'Демо-режим',ui.live?'Cloud':'Monitor')+
    serviceLine('Обновлено',ui.failed?'Ошибка':last,'RefreshCw',!!ui.failed)+
-   serviceLine('Фоновые операции',ui.live?report:'Недоступны','Activity',!!health.error||staleReport(health))+
-  '</span>','tile status-tile','service')+'</div>'
+   serviceLine(alerts.rental?'Queue1407':'Фоновые операции',ui.live?report:'Недоступны','Activity',!!health.error||staleReport(health))+
+  '</span>'+rentalTile(alerts.rental),'tile status-tile','service')+'</div>'
 }
 function exchangePanel(ui){
  if(!ui.live)return ''
@@ -129,7 +134,7 @@ function logPage(state,ui){
  btn('addAssignment',icon('Plus',16)+'Новое поручение','outline',agentId)+'</div>'+contents+'</section>'
 }
 const keyVal=(a,v)=>'<div class="kv"><span>'+a+'</span><b>'+esc(v)+'</b></div>'
-function service(state,ui){
+function service(state,ui,alerts){
  const h=ui.health||{},p=ui.push||{}
  const last=state.events.find(e=>e.author==='dot')
  const disk=ui.live
@@ -143,7 +148,7 @@ function service(state,ui){
  if(ui.recovery)return '<div class="grid service"><section class="panel">'+title('Восстановление')+
  '<p>Запись в рабочий журнал приостановлена. Повторите чтение или выберите копию для проверки и восстановления в отдельную папку.</p>'+
  btn('logout','Выйти','outline')+'</section>'+copies+'</div>'
- return '<div class="grid service"><section class="panel">'+title('Хранилище',ib('refresh','RefreshCw','Синхронизировать'))+
+ return '<div class="grid service">'+rentalPanel(alerts.rental,state.settings)+'<section class="panel">'+title('Хранилище',ib('refresh','RefreshCw','Синхронизировать'))+
  '<p>'+(disk?'Папка приложения на Яндекс Диске.':'Демонстрационные данные этой вкладки. Здесь нельзя хранить личные записи.')+'</p>'+
  keyVal('Последнее чтение',dateTime(ui.read))+keyVal('Последняя запись в сеансе',dateTime(ui.write))+
  keyVal('Событие от dot',dateTime(last?.recordedAt))+

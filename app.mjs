@@ -16,6 +16,7 @@ import {isCallback,connect,openDisk,testWrite,redirect} from './connection.mjs'
 import {probe} from './lib/probe.mjs'
 import {awaitingPair,completePair,parsePair,setupPair,cancelPair} from './lib/pair.mjs'
 import {togglePush,pushStatus} from './lib/notifications.mjs'
+import {nextRentalBoundary} from './clore.mjs'
 import {esc,icon,btn,ib,link,statuses,assignmentStatuses,priorities,agents,owners,sections,options,dateTime,empty,taskRow,events,eventTitle,attention,dashboard,today,dot} from './views.mjs'
 
 const $=sel=>document.querySelector(sel),app=$('#app'),modal=$('#modal')
@@ -310,6 +311,16 @@ function confirmProbe(){
     '<strong>Общее время — '+((performance.now()-start)/1000).toFixed(1)+' с</strong><code>app:/'+esc(result.folder)+'</code>')
   },'Начать проверку')
 }
+let rentalTimer
+function scheduleRentalAlert(){
+ clearTimeout(rentalTimer)
+ const now=Date.now(),at=nextRentalBoundary(ui.health,now)
+ if(at===null)return
+ rentalTimer=setTimeout(()=>{
+  if(!document.hidden&&Date.now()>=at)render()
+  scheduleRentalAlert()
+ },Math.max(250,at-now))
+}
 async function updateHealth(force=false){
  if(!ui.live||(!force&&Date.now()-(ui.healthChecked||0)<300000))return
  const read=async path=>{try{return JSON.parse(await adapter.read(path))}catch(e){if(e.status===404)return null;throw e}}
@@ -319,12 +330,22 @@ async function updateHealth(force=false){
   const [worker,health]=await Promise.all([read('service/worker.json'),read('service/health.json')])
   if(worker?.id&&worker.id===health?.id)next={...health,assigned:true}
   else next=worker?.id?{id:worker.id,assigned:true,registeredAt:worker.registeredAt}:null
- }catch{next={error:'Не удалось прочитать отчёт исполнителя.'}}
+ }catch{
+  next={error:'Не удалось прочитать отчёт исполнителя.'}
+  if(ui.health?.clore){
+   next.assigned=true
+   next.lastRunAt=ui.health.lastRunAt
+   next.clore={error:'disk',checkedAt:ui.health.clore.checkedAt}
+  }
+ }
  if(current!==ui.healthRequest)return
  const changed=JSON.stringify(ui.health)!==JSON.stringify(next)
  ui.health=next
  ui.healthChecked=Date.now()
- if(changed&&ui.page==='home'&&!modal.open)render()
+ if(changed){
+  scheduleRentalAlert()
+  if(['home','service'].includes(ui.page)&&!modal.open)render()
+ }
 }
 async function readPush(){
  if(ui.pushPending)return
@@ -337,7 +358,7 @@ async function readPush(){
 async function serviceInfo(){
  if(ui.live){
   readPush().catch(failure)
-  updateHealth(true).then(()=>{if(ui.page==='service')render()}).catch(failure)
+  updateHealth(true).catch(failure)
  }
  try{ui.backups=await db.backups(ui.backupLimit);ui.backupWarnings=db.backupWarnings.length;ui.backupError=false}
  catch{ui.backupError=true;ui.backups=null}
@@ -601,7 +622,14 @@ async function start(){
  window.addEventListener('hashchange',route)
  if(ui.live){
   const check=()=>{if(!document.hidden&&!modal.open&&!busy&&Date.now()-ui.read>30000)sync().catch(failure)}
-  document.addEventListener('visibilitychange',check)
+  document.addEventListener('visibilitychange',()=>{
+   if(!document.hidden&&!modal.open&&!busy&&ui.health?.clore){
+    ui.healthChecked=0
+    render()
+    if(Date.now()-ui.read<=30000)updateHealth(true).catch(failure)
+   }
+   check()
+  })
   window.addEventListener('online',check)
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
   setInterval(check,60000)
