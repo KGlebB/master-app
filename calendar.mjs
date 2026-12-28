@@ -123,6 +123,12 @@ function agenda(state,cal,start,end){
 function homeRow(e){
  return btn(action(e),'<span>'+e.when+'</span><strong>'+shown(e)+'</strong>','cal-home-row '+style(e),target(e),label(e))
 }
+export function calendarSky(settings,now=Date.now()){
+ const hour=Number(clockTime(settings,now).slice(0,2))
+ if(hour<6||hour>=22)return 'night'
+ if(hour<12)return 'morning'
+ return hour<18?'day':'evening'
+}
 export function calendarHome(state,ui){
  const cal=ui.calendar||{},day=selection(ui,state),now=today(state.settings),start=monday(day)
  const byDate=agenda(state,cal,start,offset(start,6)),rows=byDate.get(day)||[]
@@ -136,7 +142,7 @@ export function calendarHome(state,ui){
  }).join('')
  const more=rows.length>3?btn('calOpen','Ещё '+(rows.length-3)+icon('ArrowRight',14),'textlink cal-more',day,'Все записи за '+short(day)):''
  const empty=cal.loading?'Загрузка календаря…':cal.error?'Календарь недоступен':'Нет записей'
- return '<section class="tile calendar cal-home" aria-label="Календарь на главной"><div class="cal-sky">'+
+ return '<section class="tile calendar cal-home" aria-label="Календарь на главной"><div class="cal-sky" data-sky="'+calendarSky(state.settings)+'">'+
   btn('calOpen','Календарь<span class="jump">'+icon('ArrowUpRight',17)+'</span>','cal-home-open',day,'Открыть календарь на '+short(day))+
   '<h2 aria-live="polite">'+esc(pretty(day,day.slice(0,4)!==now.slice(0,4)))+'</h2>'+
   '<div class="cal-dates" role="group" aria-label="Неделя с '+esc(short(start))+'">'+week+'</div></div>'+

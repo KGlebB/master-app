@@ -60,7 +60,7 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
  const readId=id=>'read_'+id
  const confirmed=id=>record('lesson_'+id)
  const task=id=>state().tasks.find(t=>t.id===id)
- let adapter,store,refreshing,minute=-1
+ let adapter,store,refreshing,minute=Math.floor(Date.now()/60000)
  function collect(){
   cal.records=store.records
   cal.conflicts=store.conflicts
@@ -357,9 +357,9 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
  function onMinute(){
   const now=Math.floor(Date.now()/60000)
   if(now===minute)return
-  const first=minute===-1
+  if(modal.open||document.querySelector('body.busy'))return
   minute=now
-  if(!first&&!modal.open&&['home','calendar'].includes(ui.page)&&!document.querySelector('body.busy'))render()
+  if(['home','calendar'].includes(ui.page))render()
  }
  return {refresh,actions,backup,onMinute}
 }

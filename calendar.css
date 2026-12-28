@@ -9,15 +9,25 @@
 .cal-home em,.cal-page em{font-size:11px;font-weight:680;font-style:normal;color:var(--fg)}
 .cal-home em::before,.cal-page em::before{content:" · "}
 .cal-home.tile{display:block;min-height:auto;padding:0;background:#fff;border:1px solid var(--line)}
-.cal-sky{padding:17px var(--inset) 15px;background:#e5f0ff url(assets/hills.svg) right center / 105% 100% no-repeat}
-.cal-home-open{justify-content:space-between;min-height:26px;gap:5px;font-size:13px;font-weight:700;letter-spacing:-.01em;color:#465e83}
+.cal-sky{
+ --scene:url(assets/calendar-day.svg);--sky:#e4f3ff;--veil:#e4f3ffdf;
+ --heading:#1b3456;--sub:#334e70;--rail:#f7fbffcd;--hover:#ffffffb0;
+ padding:17px var(--inset) 15px;color:var(--heading);background-color:var(--sky);
+ background-image:linear-gradient(90deg,var(--sky) 0%,var(--veil) 44%,transparent 72%),var(--scene);
+ background-position:center,76% 45%;background-size:100% 100%,cover;background-repeat:no-repeat
+}
+.cal-sky[data-sky=morning]{--scene:url(assets/calendar-morning.svg);--sky:#fff1e4;--veil:#fff1e4e8;--rail:#fff5ebcf;--heading:#352c49;--sub:#5f4658}
+.cal-sky[data-sky=evening]{--scene:url(assets/calendar-evening.svg);--sky:#ffdfd9;--veil:#ffdfd9eb;--rail:#fff1eddb;--heading:#422545;--sub:#643d58}
+.cal-sky[data-sky=night]{--scene:url(assets/calendar-night.svg);--sky:#18214c;--veil:#18214cd9;--rail:#111a43cb;--heading:#f7faff;--sub:#d2e0ff;--hover:#ffffff21}
+.cal-home-open{justify-content:space-between;min-height:26px;gap:5px;font-size:13px;font-weight:700;letter-spacing:-.01em;color:var(--sub)}
+.cal-sky .cal-home-open:hover{color:var(--heading)}
 .cal-home-open .jump{position:absolute;right:18px;top:17px;color:#2b4367;background:#ffffffe0}
-.cal-home h2{font-size:clamp(21px,4.1cqw,30px);letter-spacing:-.045em;margin:1px 36px 0 0}
+.cal-home h2{font-size:clamp(21px,4.1cqw,30px);letter-spacing:-.045em;margin:1px 0 0;max-width:64cqw;text-wrap:balance}
 .cal-dates{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));max-width:360px;gap:3px;margin-top:10px}
-.cal-dates button{position:relative;display:grid;place-items:center;align-content:center;gap:1px;min-width:0;min-height:56px;padding-bottom:4px;border-radius:12px;font-size:11px;font-weight:650;line-height:1.4;color:#384f71}
-.cal-dates button b{font-size:15px;font-weight:760;color:#213759}
+.cal-dates button{position:relative;display:grid;place-items:center;align-content:center;gap:1px;min-width:0;min-height:56px;padding-bottom:4px;border-radius:12px;font-size:11px;font-weight:650;line-height:1.4;color:var(--sub)}
+.cal-dates button b{font-size:15px;font-weight:760;color:var(--heading)}
 .cal-dates button i{position:absolute;bottom:5px;width:4px;height:4px;border-radius:50%;background:currentColor}
-.cal-dates button:hover{background:#ffffffb0}
+.cal-dates button:hover{background:var(--hover)}
 .cal-dates button[aria-current] b{text-decoration:underline;text-underline-offset:2px}
 .cal-dates button[aria-pressed=true]{background:var(--blue);color:white;box-shadow:0 4px 10px #2242bf29}
 .cal-dates button[aria-pressed=true] b{color:white}
@@ -28,15 +38,14 @@
 .cal-home-row>span{font-size:13px;font-variant-numeric:tabular-nums;color:var(--fg);font-weight:680}
 .cal-home-row strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:640}
 .cal-more{min-height:30px}
-@container (max-width:585px){
- .cal-sky{background-size:115% 100%;background-image:linear-gradient(90deg,#e5f1ff80,#e5f1ff5e 50%,transparent 82%),url(assets/hills.svg)}
- .cal-dates{max-width:310px;background:#f8faff9c;border-radius:13px;padding:3px}
+@container (max-width:660px){
+ .cal-dates{max-width:310px;background:var(--rail);border-radius:13px;padding:3px}
  .cal-dates button{min-height:49px;line-height:1.2}
  .cal-dates button i{bottom:4px}
 }
 @container (max-width:440px){
- .cal-sky{padding:12px 12px 10px;background-size:100% 100%,148% 100%;background-position:center,78% center}
- .cal-home h2{font-size:20px;text-shadow:0 1px 3px #fff}
+ .cal-sky{padding:12px 12px 10px;background-image:linear-gradient(90deg,var(--sky),var(--veil) 44%,transparent 76%),var(--scene)}
+ .cal-home h2{font-size:20px;text-shadow:0 1px 3px var(--sky)}
  .cal-home-open .jump{right:12px;top:12px}
  .cal-home-agenda{padding:4px 12px 7px}
  .cal-home-row{grid-template-columns:88px minmax(0,1fr);gap:6px;font-size:13px}
@@ -44,6 +53,10 @@
  .cal-dates{gap:1px}
  .cal-dates button{font-size:10px}
  .cal-dates button b{font-size:14px}
+}
+@container (max-width:410px){
+ /* Keep the day buttons in place when a long date wraps. */
+ .cal-home h2{display:grid;align-items:center;min-height:2lh;max-width:61cqw}
 }
 /* Period controls and calendar frame */
 .cal-tools,.cal-step,.cal-info,.cal-sync,.cal-list-title,.cal-key,.cal-key span,.cal-running,.cal-list-row,.cal-page summary{display:flex;align-items:center}
