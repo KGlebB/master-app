@@ -4,6 +4,7 @@ import {placementOf} from './lib/relations.mjs'
 import {scopeName} from './lib/planning.mjs'
 import {planning,taskRow,workList} from './planning.mjs'
 import {rentalStatus,rentalTile,rentalPanel} from './clore.mjs'
+import {resourceStatus,resourceTile,resourcePanel} from './resources.mjs'
 import {esc,icon,btn,ib,link,statuses,assignmentStatuses,agents,sections,dateTime,empty,open,ordered,isAttention,dateInZone,today,dueText,tabs,title,badge} from './components.mjs'
 export * from './components.mjs'
 export {taskRow} from './planning.mjs'
@@ -96,7 +97,7 @@ function home(state,ui,alerts){
    serviceLine('Хранилище',ui.live?'Яндекс Диск':'Демо-режим',ui.live?'Cloud':'Monitor')+
    serviceLine('Обновлено',ui.failed?'Ошибка':last,'RefreshCw',!!ui.failed)+
    serviceLine(alerts.rental?'Queue1407':'Фоновые операции',ui.live?report:'Недоступны','Activity',!!health.error||staleReport(health))+
-  '</span>'+rentalTile(alerts.rental),'tile status-tile','service')+'</div>'
+  '</span>'+rentalTile(alerts.rental)+resourceTile(resourceStatus(health,state.settings)),'tile status-tile','service')+'</div>'
 }
 function exchangePanel(ui){
  if(!ui.live)return ''
@@ -148,7 +149,8 @@ function service(state,ui,alerts){
  if(ui.recovery)return '<div class="grid service"><section class="panel">'+title('Восстановление')+
  '<p>Запись в рабочий журнал приостановлена. Повторите чтение или выберите копию для проверки и восстановления в отдельную папку.</p>'+
  btn('logout','Выйти','outline')+'</section>'+copies+'</div>'
- return '<div class="grid service">'+rentalPanel(alerts.rental,state.settings)+'<section class="panel">'+title('Хранилище',ib('refresh','RefreshCw','Синхронизировать'))+
+ return '<div class="grid service">'+rentalPanel(alerts.rental,state.settings)+resourcePanel(resourceStatus(h,state.settings))+
+ '<section class="panel">'+title('Хранилище',ib('refresh','RefreshCw','Синхронизировать'))+
  '<p>'+(disk?'Папка приложения на Яндекс Диске.':'Демонстрационные данные этой вкладки. Здесь нельзя хранить личные записи.')+'</p>'+
  keyVal('Последнее чтение',dateTime(ui.read))+keyVal('Последняя запись в сеансе',dateTime(ui.write))+
  keyVal('Событие от dot',dateTime(last?.recordedAt))+

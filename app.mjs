@@ -322,14 +322,19 @@ function scheduleRentalAlert(){
  },Math.max(250,at-now))
 }
 async function updateHealth(force=false){
- if(!ui.live||(!force&&Date.now()-(ui.healthChecked||0)<300000))return
+ if(!ui.live||(!force&&Date.now()-(ui.healthChecked||0)<(ui.page==='home'?45000:300000)))return
  const read=async path=>{try{return JSON.parse(await adapter.read(path))}catch(e){if(e.status===404)return null;throw e}}
  const current=ui.healthRequest=(ui.healthRequest||0)+1
  let next
  try{
-  const [worker,health]=await Promise.all([read('service/worker.json'),read('service/health.json')])
+  const [worker,health,resources]=await Promise.all([
+   read('service/worker.json'),read('service/health.json'),
+   read('service/resources.json').catch(()=>({error:true}))
+  ])
   if(worker?.id&&worker.id===health?.id)next={...health,assigned:true}
   else next=worker?.id?{id:worker.id,assigned:true,registeredAt:worker.registeredAt}:null
+  if(worker?.id&&resources?.id===worker.id)next.resources=resources
+  else if(next&&(resources?.error||ui.health?.resources?.id===worker.id))next.resources={error:true,id:worker.id}
  }catch{
   next={error:'Не удалось прочитать отчёт исполнителя.'}
   if(ui.health?.clore){
@@ -337,6 +342,7 @@ async function updateHealth(force=false){
    next.lastRunAt=ui.health.lastRunAt
    next.clore={error:'disk',checkedAt:ui.health.clore.checkedAt}
   }
+  if(ui.health?.resources)next.resources={error:true,at:ui.health.resources.at}
  }
  if(current!==ui.healthRequest)return
  const changed=JSON.stringify(ui.health)!==JSON.stringify(next)
@@ -547,7 +553,7 @@ const actions={
  zone:()=>show('Часовой пояс',field('timeZone','Часовой пояс для сроков и напоминаний',db.state.settings.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone,'text','required list="zones"')+
   '<datalist id="zones">'+options(Object.fromEntries((Intl.supportedValuesOf?.('timeZone')||['Europe/Moscow','UTC']).map(z=>[z,z])))+'</datalist>',
   saveForm('settings','main',db.state.settings.id?db.state.settings:undefined)),
- refresh:()=>guarded(async()=>{await sync();toast(ui.dot?.failed?'Журнал обновлён. Проверьте обмен в «Агентах».':'Данные обновлены')},'Синхронизация…'),
+ refresh:()=>guarded(async()=>{ui.healthChecked=0;await sync();toast(ui.dot?.failed?'Журнал обновлён. Проверьте обмен в «Агентах».':'Данные обновлены')},'Синхронизация…'),
  older:()=>guarded(async()=>{ui.backupLimit+=10;await serviceInfo()}),
  push:changePush,
  checkDisk:()=>guarded(async()=>{await testWrite(adapter);saved('Запись и повторное чтение совпали')},'Проверяю запись…'),
@@ -623,7 +629,7 @@ async function start(){
  if(ui.live){
   const check=()=>{if(!document.hidden&&!modal.open&&!busy&&Date.now()-ui.read>30000)sync().catch(failure)}
   document.addEventListener('visibilitychange',()=>{
-   if(!document.hidden&&!modal.open&&!busy&&ui.health?.clore){
+   if(!document.hidden&&!modal.open&&!busy&&(ui.health?.clore||ui.health?.resources)){
     ui.healthChecked=0
     render()
     if(Date.now()-ui.read<=30000)updateHealth(true).catch(failure)
