@@ -327,6 +327,22 @@ button.tile{display:flex;align-items:stretch;flex-direction:column;justify-conte
 .milestone .diamond svg{fill:#eee6ff}
 .milestone.achieved,.achieved .diamond{color:#14765a}
 .milestone .itemname small{color:#7256a4}
+.milestone-group,.milestone-heading{min-width:0}
+.milestone-heading{display:flex;align-items:center;gap:5px}
+.milestone-heading .milestone{flex:1;min-width:0}
+.milestone-fold.ib{width:23px;color:#7045c5}
+.milestone-fold.ib:hover{background:#ede7ff}
+.milestone-caption,.task-reference{display:flex;gap:8px;justify-content:start;align-items:center;width:100%;min-width:0;overflow-wrap:anywhere}
+.milestone-caption{font-size:13px;color:#6843b4;font-weight:750;padding:12px 0 5px}
+.milestone-caption span,.task-reference span{min-width:0}
+.task-reference{font-size:13px;padding:10px 0;color:#526582}
+.milestone-tasks{margin:6px 0 13px 9px;border-left:2px solid #d9d0f8;padding-left:19px}
+.project-tree .milestone-tasks{margin-left:10px;padding-left:18px}
+.planner .milestone-tasks>.task,.planner .milestone-tasks .tree-line>.task{padding-block:10px}
+.planner .milestone-tasks>.task:only-child{min-height:48px;padding-block:5px}
+.day-group>:is(.task,.milestone-group)+.milestone-group,.day-group>.milestone-group+.task,
+.project-tree .milestone-group+.milestone-group,.unassigned-tasks{border-top:1px solid #e3e9f3}
+.unassigned-tasks h3{font-size:13px;font-weight:700;letter-spacing:0;color:#5b6a83;margin:14px 0 2px}
 .branch-head{gap:5px;min-width:0}
 .branch-head .ib{height:34px}
 .branch-head .ib:hover{background:#e9f0ff;color:#2c5fd9}
@@ -339,7 +355,7 @@ button.tile{display:flex;align-items:stretch;flex-direction:column;justify-conte
 .project-tree .folder-label{font-size:15px}
 .project-tree .deadline.undated{background:#eaf0f9}
 .branch-body{min-width:0}
-.branch-body .tree-line+.tree-line,.milestone+.tree-line{border-top:1px solid #e8edf5}
+.branch-body .tree-line+.tree-line{border-top:1px solid #e8edf5}
 .tree-line{padding-left:calc(min(3vw,28px)*var(--level));gap:5px}
 .tree-line>.task{width:100%;min-width:0}
 .tree-line>.ib{width:22px;height:30px;color:var(--blue)}
@@ -410,9 +426,15 @@ button.tile{display:flex;align-items:stretch;flex-direction:column;justify-conte
  .plan-tools .textlink{font-size:12px;gap:5px}
  .planner .panel{padding:11px 13px}
  .day-group h2{font-size:15px;margin:5px 0}
- .planner .task{padding:12px 0;grid-template-columns:20px minmax(0,1fr) 18px 22px;gap:8px}
+ .planner .task{padding:12px 0;grid-template-columns:20px minmax(0,1fr) 18px 24px;gap:8px}
+ .planner .task .ib{width:24px}
+ .planner .task .flag:after{right:-4px}
  .task .deadline{grid-area:2/2/3/4;max-width:100%;font-size:12px;white-space:normal;padding:5px 7px}
  .milestone .diamond{align-self:start}
+ .milestone-heading{gap:3px;align-items:flex-start}
+ .milestone-fold.ib{margin-top:6px;width:19px}
+ .milestone-tasks,.project-tree .milestone-tasks{margin-left:8px;padding-left:11px}
+ .milestone-caption{font-size:12px}
  .folder-label,.project-tree .folder-label{gap:6px;font-size:14px;min-height:40px}
  .branch-head{gap:0}
  .branch-head .ib{width:31px}
