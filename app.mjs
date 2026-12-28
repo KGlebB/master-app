@@ -16,7 +16,25 @@ let adapter,db,toastTimer,busy=false,formAction
 const id=()=>crypto.randomUUID()
 const task=v=>db.state.tasks.find(t=>t.id===v)
 const project=v=>db.state.projects.find(p=>p.id===v)
-const render=()=>{if(db)app.innerHTML=dashboard(db.state,ui)}
+
+function safeReader(){
+ const state=db.state
+ const text=(name,value)=>value!=null && value!==''?'<p>'+esc(name)+' · '+esc(value)+'</p>':''
+ const projectList=[...state.projects,...state.activities,...state.tasks]
+ const title=key=>projectList.find(t=>t.id===key)?.title||key
+ const group=(name,items)=>'<section class="panel"><h2>'+name+' · '+items.length+'</h2>'+items.map(t=>
+ '<details><summary>'+esc(t.title)+'</summary>'+text('ID',t.id)+text('Статус',statuses[t.status])+text('Срок',t.due)+text('Агент',agents[t.owner]?.name)+
+ text('Деятельность',title(t.activityId))+text('Проект',title(t.projectId))+text('Привязка',title(t.placement?.slice(2)))+
+ text('Родитель',title(t.parentId))+text('Предшественники',t.afterIds?.map(title).join(', '))+text('Задачи',t.taskIds?.map(title).join(', '))+
+ text('Поручение',title(t.taskId))+text('Достигнута',t.achievedAt)+text('Готовность, %',t.progress)+
+ text('Активно, мин',t.activeMinutes)+text('Прогноз',t.eta)+text('Заметки',t.notes)+link(t.url)+'</details>').join('')+'</section>'
+ return '<main class="recovery"><header><h1>Мастер-апп · Просмотр</h1>'+btn('refresh','Обновить','outline')+btn('logout','Выйти','outline')+'</header>'+
+ '<p class="warning">Данные нового формата. Для редактирования обновите страницу после выхода полной версии.</p><article class="grid">'+
+ group('Деятельность',state.activities)+group('Проекты',state.projects)+group('Задачи',state.tasks.filter(t=>t.owner==='me'))+
+ group('Вехи',state.milestones)+group('Поручения',state.tasks.filter(t=>t.owner==='dot'))+group('Отчёты',state.reports)+'</article></main>'
+}
+
+const render=()=>{if(db)app.innerHTML=db.hasV2?safeReader():dashboard(db.state,ui)}
 function toast(msg,permanent=false){
  clearTimeout(toastTimer)
  $('#toasts').textContent=msg
@@ -306,7 +324,7 @@ function confirmDotProbe(){
 }
 let exchange=Promise.resolve()
 function exchangeDot(){
- if(!ui.live||ui.recovery)return Promise.resolve()
+ if(!ui.live||ui.recovery||db.hasV2)return Promise.resolve()
  const run=async()=>{
   if(ui.recovery)return
   try{
@@ -396,16 +414,17 @@ const actions={
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-act]')
- if(!b||busy)return
+ if(!b||busy||db?.hasV2&&!['close','refresh','logout'].includes(b.dataset.act))return
  if(ui.recovery&&!['close','logout','connect','refresh','older','verify','checkDisk','probe'].includes(b.dataset.act))return
  try{actions[b.dataset.act](b.dataset.value||'')}catch(error){failure(error)}
 })
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape')document.body.classList.remove('menu')
- if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();if(db&&!ui.recovery&&!modal.open&&!busy)search()}
+ if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();if(db&&!db.hasV2&&!ui.recovery&&!modal.open&&!busy)search()}
 })
 app.onchange=e=>{if(['filter','projectFilter','agentFilter','agentProject'].includes(e.target.id)){ui[e.target.id]=e.target.value;render()}}
 function route(){
+ if(db?.hasV2)return
  const key=location.hash.match(/^#task\/([\w-]+)$/)?.[1]
  if(key)sessionStorage.setItem('masterapp.target',key)
  if(key||location.hash==='#home')history.replaceState(null,'',location.pathname)
@@ -428,7 +447,7 @@ async function start(){
   }catch(e){sessionStorage.removeItem('masterapp.mode');return welcome(e.message)}
   ui.live=true
   sessionStorage.setItem('masterapp.mode','disk')
-  db=new Store(adapter)
+  db=new Store(adapter,{legacy:true})
   try{await db.init()}
   catch(e){ui.recovery=true;ui.failed='Не удалось открыть рабочий журнал. '+e.message}
  }else if(mode==='disk' && performance.getEntriesByType('navigation')[0]?.type==='reload'){
@@ -437,7 +456,7 @@ async function start(){
   return connect().catch(e=>welcome(e.message))
  }else if(mode==='demo'&&!location.hash.startsWith('#task/')){
   adapter=new Demo()
-  db=new Store(adapter)
+  db=new Store(adapter,{legacy:true})
   await db.init()
   await populate(db)
  }else{
