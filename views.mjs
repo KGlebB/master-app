@@ -1,4 +1,5 @@
 import {dateKey} from './lib/local.mjs'
+import {clockTime,pastDue} from './lib/schedule.mjs'
 import {placementOf} from './lib/relations.mjs'
 import {scopeName} from './lib/planning.mjs'
 import {planning,taskRow,workList} from './planning.mjs'
@@ -31,7 +32,8 @@ export function staleReport(health,now=Date.now()){
 }
 export function attention(state,ui,full=false){
  const day=today(state.settings)
- const items=ordered(state.tasks.filter(t=>isAttention(t,day)))
+ const time=clockTime(state.settings)
+ const items=ordered(state.tasks.filter(t=>isAttention(t,day,time)))
  const warnings=state.conflicts.map(c=>btn('conflict',icon('TriangleAlert')+'Выбрать версию поля','notice',c.id))
  for(const issue of state.issues||[]){
   const target=({task:'editTask',project:'editProject',milestone:'editMilestone'})[issue.kind]
@@ -43,7 +45,7 @@ export function attention(state,ui,full=false){
  if(staleReport(ui.health))warnings.push(btn('go',icon('Clock3')+'Нет свежего отчёта исполнителя','notice','service'))
  if(ui.failed||ui.health?.error||ui.manualBackupError||ui.backupError||ui.backupWarnings)warnings.push(btn('go',icon('CircleAlert')+'Ошибка сервиса','notice','service'))
  const lines=items.map(t=>{
-  const [kind,reason,symbol]=t.status==='error'?['late','Ошибка','CircleAlert']:t.due&&t.due<day?['late','Срок истёк · '+dueText(t.due,day).toLowerCase(),'Clock3']:t.status==='waiting'&&t.owner==='dot'?['wait','dot ждёт ответа','MessagesSquare']:['doing','Срок сегодня','CalendarDays']
+  const [kind,reason,symbol]=t.status==='error'?['late','Ошибка','CircleAlert']:pastDue(t.due,day,time)?['late','Срок истёк · '+dueText(t.due,day).toLowerCase(),'Clock3']:t.status==='waiting'&&t.owner==='dot'?['wait','dot ждёт ответа','MessagesSquare']:['doing','Срок сегодня','CalendarDays']
   const projects=full&&placementOf(t)?esc(scopeName(state,placementOf(t))):''
   const prefix=agents[t.owner]&&t.status!=='waiting'?agents[t.owner].name+' · ':''
   return btn('editTask','<span class="round '+kind+'">'+icon(symbol,18)+'</span><span class="eventbody"><strong>'+esc(t.title)+'</strong><small class="'+kind+'">'+esc(prefix+reason)+'</small>'+(projects?'<small>'+projects+'</small>':'')+'</span>'+icon('ChevronRight',16),'notice',t.id)
@@ -96,7 +98,7 @@ function exchangePanel(ui){
  const data=ui.dot||{}
  const info=data.failed?'Обмен не завершён. Повторите синхронизацию.':data.at?'Папка dot проверена в '+dateTime(data.at).slice(-5):'Проверка папки dot…'
  const pending=(data.pending||[]).map(row=>'<div class="proposal"><span><strong>'+esc(row.title)+'</strong>'+
-  (row.due?'<small>Срок — '+esc(row.due)+'</small>':'')+'</span>'+
+  (row.due?'<small>Срок — '+esc(row.due.replace('T',' '))+'</small>':'')+'</span>'+
   btn('approveDot','Добавить в задачи','primary',row.key)+btn('rejectDot','Отклонить','outline',row.key)+'</div>').join('')
  const errors=data.errors||[]
  return '<section class="exchange"><div class="exchange-head">'+icon('Cloud',17)+'Яндекс Диск <span class="'+(data.failed?'late':'')+'">'+esc(info)+'</span>'+

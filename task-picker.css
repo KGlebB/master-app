@@ -1,0 +1,28 @@
+.task-picker,.task-picker .picker-selected{
+ display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0
+}
+.task-picker .picker-selected:not(:has(.picker-choice)),.task-picker [role=status]:empty{display:none}
+.task-picker .picker-search{position:relative;min-width:0}
+.task-picker .picker-search svg{
+ position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none
+}
+.task-picker .picker-search input{padding-left:37px}
+.task-picker [role=listbox]{
+ max-height:min(290px,40dvh);overflow-y:auto;overscroll-behavior:contain;
+ border:1px solid var(--line);border-radius:10px;background:white
+}
+.task-picker [role=option],.task-picker .picker-choice{
+ display:flex;gap:10px;align-items:center;min-height:46px;min-width:0
+}
+.task-picker [role=option]{cursor:pointer;touch-action:manipulation;padding:9px 12px}
+.task-picker [role=option]+[role=option]{border-top:1px solid var(--line)}
+.task-picker [role=option]:hover{background:var(--bg)}
+.task-picker [role=option][aria-selected=true]{background:var(--light);box-shadow:inset 3px 0 var(--blue)}
+.task-picker [role=option]>svg{color:var(--blue)}
+.task-picker .picker-choice{background:var(--light);padding:3px 4px 3px 12px;border-radius:9px}
+.task-picker .picker-text{
+ display:grid;flex:1;min-width:0;gap:2px;padding:2px 0;font-size:13px;overflow-wrap:anywhere
+}
+.task-picker .picker-text small{color:#4d5e79}
+.task-picker [data-remove]{width:40px;height:40px;flex:none;border-radius:8px;color:#425580}
+.task-picker [data-remove]:hover{background:white;color:var(--blue)}

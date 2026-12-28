@@ -50,7 +50,7 @@ kbd{font:600 11px Manrope,sans-serif;padding:2px 6px;border-radius:5px;backgroun
 .itemname strong,.eventbody strong{font-size:14px;letter-spacing:-.018em}.itemname small{display:flex;flex-wrap:wrap;gap:4px 13px;font-size:11.5px;font-weight:570}
 .itemname small span{display:inline-flex;align-items:center;gap:6px;max-width:100%}
 .itemname .dot{width:7px;height:7px}
-.date,.flag{position:relative;color:#718097;white-space:nowrap;font-weight:600;gap:6px;font-size:12px}.flag{color:#bcc6d6;margin-left:2px}.flag.high{color:#ed6058}.high svg{fill:#ffebe7}.flag.low{color:#4881e3}.task .ib{width:25px;color:#8895a8}
+.date,.flag{position:relative;color:#718097;white-space:nowrap;font-weight:600;gap:6px;font-size:12px}.task .ib{width:25px;color:#8895a8}
 .late,.s-error{color:#d74244!important}.now,.s-doing{color:var(--blue)}.wait,.s-waiting{color:#b26a10}.s-done{color:#0c9472}
 .textlink,.more{color:var(--blue);gap:7px;font-weight:700;font-size:13px;display:inline-flex;align-items:center}
 .more{border-top:1px solid var(--line);width:100%;padding:17px 0 0;margin-top:2px}
@@ -317,11 +317,6 @@ button.tile{display:flex;align-items:stretch;flex-direction:column;justify-conte
 .deadline.soon{background:#e6efff;color:#2353bf}
 .deadline.overdue{background:#ffe9e7;color:#b12c23}
 .deadline:hover{box-shadow:inset 0 0 0 1px currentColor}
-.date-field input{font-weight:750;background:#f4f7ff;color:#2349a6;border-color:#cedafa}
-.date-field{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
-.date-field label{flex:1;min-width:155px}
-.date-field small{margin-bottom:6px}
-.date-field small:empty{display:none}
 .milestone{color:#6941bc}
 .milestone .diamond{width:20px;height:24px;color:#754bd4}
 .milestone .diamond svg{fill:#eee6ff}

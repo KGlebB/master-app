@@ -1,6 +1,10 @@
 import {projectOf,placementOf} from './lib/relations.mjs'
 import {scopeOptions,scopeName,byTitle,taskWarnings} from './lib/planning.mjs'
-import {reportInfo,deadlineTone} from './planning.mjs'
+import {reportInfo} from './planning.mjs'
+import {taskPickers,mountTaskPickers} from './task-picker.mjs'
+import {historyActions} from './assignment-history.mjs'
+import {priorityControl,mountPriority,priorityPatch,dateFields,mountDateFields,updateDue,taskPatch} from './task-fields.mjs'
+import {combineDue,priorityValue} from './lib/schedule.mjs'
 import {latestReport} from './lib/dot-entry.mjs'
 import {Store} from './lib/store.mjs'
 import {dialogEntry,acceptEntry} from './lib/dialog.mjs'
@@ -145,13 +149,9 @@ const checks=(name,list,selected=[])=>list.map(t=>'<label class="relation"><inpu
 function relationships(t,key,placement,parentId){
  const personal=db.state.tasks.filter(x=>x.owner==='me'&&x.id!==key)
  const children=personal.filter(x=>x.parentId===key)
- const waiting=personal.filter(x=>!x.archived||t.afterIds?.includes(x.id)).sort(byTitle)
- const parent=task(parentId)
  const members=db.state.milestones.filter(m=>m.taskIds.includes(key))
  return select('placement','Деятельность или проект',scopeOptions(db.state,placement),placement)+
-  select('parentId','Родительская задача',optional(personal.sort(byTitle),parentId),parentId)+
-  (parent?.status==='done'?'<div class="advisory">Родительская задача завершена. Чтобы вернуть подзадачу в работу, сначала откройте родительскую.'+taskLink(parent)+'</div>':'')+
-  (waiting.length?'<details class="checklist" '+(t.afterIds?.length?'open':'')+'><summary>Выполнять после</summary><div>'+checks('afterIds',waiting,t.afterIds)+'</div></details>':'')+
+  taskPickers(db.state,t,key,parentId)+
   (t.id?'<div class="sublist"><div class="title"><b>Подзадачи · '+children.length+'</b>'+btn('addChild',icon('Plus',15)+'Подзадача','textlink',key)+'</div>'+
    children.map(taskLink).join('')+members.map(m=>btn('editMilestone',icon('Diamond',15)+esc(m.title),'notice',m.id)).join('')+'</div>':'')
 }
@@ -164,21 +164,16 @@ function editTask(t={},preset='me',scope=selectedScope(),parentId=''){
   (agent?(t.id?'<div class="report-detail"><small>Добавлено '+dateTime(t.createdAt)+' · '+esc(agent.name)+'</small>'+
     reportInfo(r,t.status==='done')+(r?'<p class="notes">'+esc(r.title)+'</p><small>Отчёт · '+dateTime(r.at)+'</small>':'<p>Пока нет отчёта</p>')+
     btn('addReport',icon('Plus',15)+'Добавить отчёт','textlink',key)+'</div>':'<p>Передайте поручение в диалоге с '+esc(agent.name)+'. Здесь ведётся учёт работы.</p>'):'')+
-  group(select('status','Статус',agent?assignmentStatuses:statuses,t.status),select('priority','Приоритет',priorities,t.priority))+
-  '<div class="date-field">'+field('due',agent?'Срок (необязательно)':'Срок',t.due,'date')+'<small aria-live="polite"></small></div>'+
+  '<div class="task-schedule">'+select('status','Статус',agent?assignmentStatuses:statuses,t.status)+
+  dateFields(t,agent?'Срок (необязательно)':'Срок',db.state.settings)+'</div>'+priorityControl(t.priority)+
   (agent?'':relationships(t,key,placement,t.id?t.parentId:parentId))+
   moreFields(t)+(t.id?'<div class="boxid">ID '+esc(t.id)+' '+link(t.url)+'</div>'+btn('history',icon('History',16)+'История','textlink',t.id):''),
-  saveForm('task',key,t.id?t:undefined,(d,a)=>({...d,...(!t.id?{owner}:{}),...(agent?{}:{afterIds:a.getAll('afterIds').sort()})})),
+  saveForm('task',key,t.id?t:undefined,(d,a)=>({...taskPatch(d,t),...(!t.id?{owner}:{}),...(agent?{}:{afterIds:a.getAll('afterIds').sort()})})),
   t.id?'Сохранить':agent?'Создать поручение':parentId?'Создать подзадачу':'Создать задачу',archive(t,'task'))
- const form=modal.querySelector('form'),hint=form.querySelector('.date-field small')
- const showDeadline=()=>{
-  const due=form.elements.due.value
-  const {tone,label}=deadlineTone({due,status:form.elements.status.value},today(db.state.settings))
-  hint.className='deadline '+tone
-  hint.textContent=due?label:''
- }
- form.elements.due.oninput=form.elements.status.onchange=showDeadline
- showDeadline()
+ const form=modal.querySelector('form')
+ mountDateFields(form,t,db.state.settings)
+ mountPriority(form)
+ if(!agent)mountTaskPickers(form,db.state,t,key,t.id?t.parentId:parentId)
 }
 function editProject(p={},area=''){
  const activityId=p.id?p.activityId:area||(selectedScope().startsWith('a:')?ui.scope.slice(2):'')
@@ -252,7 +247,8 @@ function newEvent(taskId=''){
 function openEvent(e){
  const t=task(e.taskId),p=t?.owner==='dot'?null:project(e.projectId)
  show('Запись журнала','<h3>'+esc(eventTitle(e,t))+'</h3><p class="notes">'+esc(e.notes)+'</p><p>Автор — '+authorName(e.author)+'<br>Событие — '+dateTime(e.at)+'<br>Записано — '+dateTime(e.recordedAt)+'</p>'+
- (e.changes?.due!==undefined?'<p>Срок — '+esc(e.changes.due||'без срока')+'</p>':'')+
+ (e.changes?.due!==undefined?'<p>Срок — '+esc(e.changes.due?.replace('T',' ')||'без срока')+'</p>':'')+
+ (e.changes?.priority!==undefined?'<p>Приоритет — '+priorityValue(e.changes.priority)+' из 10</p>':'')+
  (e.changes?.status?'<p>Статус — '+(agents[t?.owner]?assignmentStatuses:statuses)[e.changes.status]+'</p>':'')+
  (e.kind==='report'?reportInfo(e,false,Date.parse(e.at)):'')+
  (e.kind==='milestone'?btn('editMilestone',icon('Diamond')+'Открыть веху','textlink',e.recordId):'')+
@@ -403,9 +399,9 @@ function quick(kind,t,patch){
 function conflict(v){
  const c=db.state.conflicts.find(item=>item.id===v)
  if(!c)throw Error('Конфликт уже разрешён.')
- const name=({title:'Название',due:'Срок',owner:'Исполнитель',priority:'Приоритет',notes:'Описание',projectIds:'Проекты',placement:'Привязка',activityId:'Деятельность',projectId:'Проект',parentId:'Родитель',afterIds:'Выполнять после',taskIds:'Задачи вехи',achievedAt:'Дата достижения',status:'Статус',url:'Ссылка',archived:'Архив',stage:'Этап',timeZone:'Часовой пояс'})[c.field]||c.field
+ const name=({title:'Название',due:'Срок',owner:'Исполнитель',priority:'Приоритет',notes:'Описание',projectIds:'Проекты',placement:'Привязка',activityId:'Деятельность',projectId:'Проект',parentId:'Родитель',afterIds:'Блокирующие задачи',taskIds:'Задачи вехи',achievedAt:'Дата достижения',status:'Статус',url:'Ссылка',archived:'Архив',stage:'Этап',timeZone:'Часовой пояс'})[c.field]||c.field
  const value=x=>Array.isArray(x)?x.map(i=>c.field==='projectIds'?project(i)?.title||i:task(i)?.title||i).join(', '):
-  c.field==='placement'?scopeName(db.state,x):c.field==='activityId'?record('activity',x)?.title:c.field==='projectId'?project(x)?.title:c.field==='parentId'?task(x)?.title:(typeof x==='boolean'?x?'Да':'Нет':({status:statuses,priority:priorities,owner:owners})[c.field]?.[x]||x)
+  c.field==='due'?x.replace('T',' '):c.field==='placement'?scopeName(db.state,x):c.field==='activityId'?record('activity',x)?.title:c.field==='projectId'?project(x)?.title:c.field==='parentId'?task(x)?.title:(typeof x==='boolean'?x?'Да':'Нет':({status:statuses,priority:priorities,owner:owners})[c.field]?.[x]||x)
  show('Выберите версию','<h3>'+esc(record(c.kind,c.recordId)?.title||'Настройки')+'</h3><p>'+esc(name)+'</p>'+
  c.values.map((x,i)=>'<label class="choice"><input required type="radio" name="choice" value="'+i+'">'+esc(value(x)||'Пустое значение')+'</label>').join(''),
  async d=>{await db.resolve(c.id,c.values[d.choice]);saved()})
@@ -477,6 +473,7 @@ function allEvents(limit=40){
   (db.state.events.length>limit?btn('allEvents','Показать ещё','more',String(limit+40)):''))
 }
 const actions={
+ ...historyActions(ui,render),
  menu:()=>document.body.classList.toggle('menu'),close:()=>modal.close(),
  go:v=>{
   if(v==='log')Object.assign(ui,{log:'assignments',agentFilter:'all',limit:60})
@@ -511,10 +508,21 @@ const actions={
  logout:()=>{ui.pushOperation?.abort();sessionStorage.removeItem('masterapp.mode');sessionStorage.removeItem('masterapp.target');location.replace(redirect)},
  toggle:v=>quick('task',task(v),{status:task(v).status==='done'?'todo':'done'}),
  archive:v=>{const [kind,key]=v.split('/'),item=record(kind,key);quick(kind,item,{archived:!item.archived})},
- flag:v=>show('Приоритет задачи',select('priority','Приоритет',priorities,task(v).priority),saveForm('task',v,task(v))),
- due:v=>show('Перенести срок',field('due','Дата',task(v).due,'date')+
-  '<div class="actions">'+btn('setDate','Сегодня','outline','0')+btn('setDate','Завтра','outline','1')+btn('setDate','Без срока','outline')+'</div>',saveForm('task',v,task(v))),
- setDate:v=>modal.querySelector('input').value=v?today(db.state.settings,Number(v)):'',
+ flag:v=>{
+  const t=task(v)
+  show(t.owner==='dot'?'Приоритет поручения':'Приоритет задачи',priorityControl(t.priority),
+   saveForm('task',v,t,d=>({priority:priorityPatch(d.priority,t)})))
+  mountPriority(modal.querySelector('form'))
+ },
+ due:v=>{
+  const t=task(v)
+  show('Перенести срок',dateFields(t,'Дата',db.state.settings)+
+   '<div class="actions">'+btn('setDate','Сегодня','outline','0')+btn('setDate','Завтра','outline','1')+btn('setDate','Без срока','outline')+'</div>',
+   saveForm('task',v,t,d=>({due:combineDue(d.due,d.dueTime)})))
+  mountDateFields(modal.querySelector('form'),t,db.state.settings)
+ },
+ setDate:v=>updateDue(modal.querySelector('form'),v?today(db.state.settings,Number(v)):''),
+ clearTime:()=>updateDue(modal.querySelector('form')),
  zone:()=>show('Часовой пояс',field('timeZone','Часовой пояс для сроков и напоминаний',db.state.settings.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone,'text','required list="zones"')+
   '<datalist id="zones">'+options(Object.fromEntries((Intl.supportedValuesOf?.('timeZone')||['Europe/Moscow','UTC']).map(z=>[z,z])))+'</datalist>',
   saveForm('settings','main',db.state.settings.id?db.state.settings:undefined)),

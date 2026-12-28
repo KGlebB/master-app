@@ -48,13 +48,16 @@ jobs:
           const project=db.state.projects.find(p=>p.id===milestone.projectId)
           assert.ok(db.state.activities.some(a=>a.id===project.activityId))
           await assert.rejects(db.save('task',child.parentId,{status:'done'}),/подзадачи/)
-          await db.save('task',child.id,{status:'done'})
+          await db.save('task',child.id,{status:'done',due:'2031-11-05T09:07',priority:8})
+          assert.equal(db.journalVersion,3)
           assert.notEqual(db.state.tasks.find(t=>t.id===child.parentId).status,'done')
           const reached=new Date().toISOString()
           await db.save('milestone',milestone.id,{achievedAt:reached})
           const meta=await db.backup()
           const copy=await db.verifyBackup(meta.name)
           assert.equal(copy.tasks.find(t=>t.id===child.id).status,'done')
+          assert.equal(copy.tasks.find(t=>t.id===child.id).due,'2031-11-05T09:07')
+          assert.equal(copy.tasks.find(t=>t.id===child.id).priority,8)
           assert.equal(copy.milestones.find(m=>m.id===milestone.id).achievedAt,reached)
           assert.deepEqual(await db.restore(meta.name,storage()),copy)
           const legacy=new Store(disk,{legacy:true})
@@ -94,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/{lib,assets}
-          cp index.html mark.svg app.webmanifest style.css *.mjs sw.js build/
+          cp index.html mark.svg app.webmanifest *.css *.mjs sw.js build/
           cp lib/*.mjs build/lib/
           cp assets/*.{woff2,txt,mjs,svg} build/assets/
       - uses: actions/upload-pages-artifact@v4
