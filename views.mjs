@@ -69,6 +69,8 @@ export function attention(state,ui,full=false){
  const day=today(state.settings)
  const items=ordered(state.tasks.filter(t=>isAttention(t,day)))
  const warnings=state.conflicts.map(c=>btn('conflict',icon('TriangleAlert')+'Выбрать версию поля','notice',c.id))
+ if(ui.dot?.pending?.length)warnings.push(btn('go',icon('CircleCheck')+'Личные задачи от dot на подтверждении — '+ui.dot.pending.length,'notice','log'))
+ if(ui.dot?.failed||ui.dot?.errors?.length)warnings.push(btn('go',icon('CircleAlert')+'Проверить обмен с dot','notice','log'))
  if(staleReport(ui.health))warnings.push(btn('go',icon('Clock3')+'Нет свежего отчёта исполнителя','notice','service'))
  if(ui.failed||ui.health?.error||ui.manualBackupError||ui.backupError||ui.backupWarnings)warnings.push(btn('go',icon('CircleAlert')+'Ошибка сервиса','notice','service'))
  const lines=items.map(t=>{
@@ -135,6 +137,20 @@ function workList(state,owner,filter,projectFilter,forAgent=false){
 function taskPage(state,ui){
  return '<section class="panel personal-list">'+workList(state,'me',ui.filter||'active',ui.projectFilter)+'</section>'
 }
+function exchangePanel(ui){
+ if(!ui.live)return ''
+ const data=ui.dot||{}
+ const info=data.failed?'Обмен не завершён. Повторите синхронизацию.':data.at?'Папка dot проверена в '+dateTime(data.at).slice(-5):'Проверка папки dot…'
+ const pending=(data.pending||[]).map(row=>'<div class="proposal"><span><strong>'+esc(row.title)+'</strong>'+
+  (row.due?'<small>Срок — '+esc(row.due)+'</small>':'')+'</span>'+
+  btn('approveDot','Добавить в задачи','primary',row.key)+btn('rejectDot','Отклонить','outline',row.key)+'</div>').join('')
+ const errors=data.errors||[]
+ return '<section class="exchange"><div class="exchange-head">'+icon('Cloud',17)+'Яндекс Диск <span class="'+(data.failed?'late':'')+'">'+esc(info)+'</span>'+
+  ib('refresh','RefreshCw','Обновить записи dot')+'</div>'+
+  (pending?'<h3>Личные задачи на подтверждении</h3>'+pending:'')+
+  (errors.length?'<details><summary>Не приняты записи dot — '+errors.length+'</summary>'+
+    errors.map(e=>'<p><b>'+esc(e.key)+'</b> · '+esc(e.message)+'</p>').join('')+'</details>':'')+'</section>'
+}
 function logPage(state,ui){
  const agentId=ui.agent||'dot',agent=agents[agentId]
  const assignments=state.tasks.filter(t=>t.owner===agentId)
@@ -152,6 +168,7 @@ function logPage(state,ui){
   btn('agent',esc(profile.name),key===agentId?'current':'',key)).join('')+'</div>':''
  return roster+'<section class="panel log"><div class="agent-heading"><img alt="" src="./'+agent.image+'"><div><h2>'+esc(agent.name)+'</h2><span>Открыто поручений — '+active.length+' · Ждут ответа — '+waiting+'</span></div>'+
  btn('agentHelp',icon('CircleHelp',17)+'Как работает '+esc(agent.name),'textlink',agentId)+'</div>'+
+ exchangePanel(ui)+
  '<div class="agent-bar">'+tabs('log',{assignments:'Поручения',journal:'Журнал'},journal?'journal':'assignments')+
  btn('addAssignment',icon('Plus',16)+'Новое поручение','outline',agentId)+'</div>'+contents+'</section>'
 }

@@ -1,5 +1,8 @@
 import {Store} from './lib/store.mjs'
 import {dialogEntry,acceptEntry} from './lib/dialog.mjs'
+import {syncDot,decideDot} from './lib/dot.mjs'
+import {dotGuide,dotReadme} from './lib/dot-guide.mjs'
+import {probeDot} from './lib/dot-probe.mjs'
 import {Demo,populate,subfolder} from './lib/local.mjs'
 import {isCallback,connect,openDisk,testWrite,redirect} from './connection.mjs'
 import {probe} from './lib/probe.mjs'
@@ -57,6 +60,7 @@ function saved(message){
  ui.failed='';ui.write=ui.read=new Date()
  modal.close()
  render()
+ exchangeDot()
  toast(db.state.conflicts.length?'Есть разногласия. Выберите значение в уведомлениях.':message||(ui.live?'Сохранено на Диске':'Сохранено в деморежиме этой вкладки'))
 }
 function saveForm(kind,key,base,convert=(d)=>d){
@@ -240,6 +244,7 @@ async function sync(){
  try{if(ui.recovery)await db.init();else await db.refresh();ui.recovery=false;ui.read=new Date();ui.failed=''}
  catch(e){ui.failed=e.message;throw e}
  finally{render()}
+ await exchangeDot()
  if(ui.page==='service')await serviceInfo()
  else await updateHealth()
 }
@@ -281,28 +286,55 @@ function create(){
   choice('addAssignment','Поручение для '+agents[ui.agent].name,'Bot',ui.agent)+
   choice('addTask','Личная задача','SquareCheckBig')+choice('addEvent','Запись журнала','History')+'</div>')
 }
-const instructions=[
- 'Учитывай мои поручения в «Мастер-апп» в разделе «Агенты → dot». На каждое поручение заводи одну карточку.',
- 'В журнал вноси только основные этапы. Обновляй статус карточки, отмечай вопросы ко мне и добавляй ссылку на результат.',
- 'Личные задачи добавляй по моей просьбе. Свои предложения и задачи из Gmail вноси только с моим подтверждением. Из письма сохраняй только задачу и срок.',
- 'Если доступ к сайту временно пропал, продолжай работу. Позже сверь журнал с диалогом и восполни пропуски без дублей.'
-]
 function agentHelp(){
- show('Как работает dot','<p>Давайте поручения в чате. При доступе к сайту dot может вести учёт самостоятельно.</p>'+
-  '<ol class="guide"><li>На каждое поручение dot заводит одну карточку и обновляет её статус.</li>'+
-  '<li>В журнале отмечает основные этапы и вопросы к вам. В карточке оставляет ссылку на результат.</li>'+
-  '<li>Если доступа нет, попросите у dot запись JSON и вставьте её через «Добавить запись → Из диалога».</li></ol>'+
-  '<details class="prompt"><summary>Инструкция для чата с dot</summary><p class="notes">'+esc(guideText())+'</p></details>'+
-  btn('copyGuide',icon('Copy',16)+'Скопировать инструкцию','outline')+'<span role="status" id="copyResult"></span>')
+ show('Как работает dot','<p>Давайте поручения в чате. Агент может записывать их прямо на Яндекс Диск, даже когда сайт закрыт и сервер выключен.</p>'+
+  '<ol class="guide"><li>Скопируйте инструкцию в диалог с dot. Ему нужен доступ на чтение и запись в «Приложения/MasterApp/dot».</li>'+
+  '<li>Для каждого изменения dot сохраняет файл в <b>inbox</b>. При открытии и обновлении сайт проверяет файлы и вносит поручения, этапы и результаты в журнал.</li>'+
+  '<li>Личные задачи появятся только после вашего подтверждения в «Агентах».</li></ol>'+
+  '<details class="prompt"><summary>Инструкция для чата с dot</summary><p class="notes">'+esc(dotGuide)+'</p></details>'+
+  btn('copyGuide',icon('Copy',16)+'Скопировать инструкцию','outline')+'<span role="status" id="copyResult"></span>'+
+  '<details><summary>Формат файлов и примеры</summary><p class="notes">'+esc(dotReadme.slice(dotReadme.indexOf('Пути указаны')))+'</p></details>'+
+  (ui.live?btn('dotProbe',icon('FileCheck2',16)+'Проверить обмен с Диском','textlink'):'<p>В деморежиме обмен с Диском выключен.</p>'))
 }
-function guideText(){
- return 'Открой '+redirect+' после моего входа в Яндекс ID. '+instructions.join(' ')+
-  ' Если у тебя нет доступа к сайту, дай мне одну строку JSON для импорта через «Добавить запись → Из диалога». Формат поручения — {"type":"task","key":"unique_123","title":"Текст поручения"}. Для каждого нового поручения создай уникальный key, например UUID. При повторе используй тот же ключ и те же данные. Для этапа укажи type «event», новый key, title и taskId карточки. Для личной задачи используй type «personal», новый key, title и при наличии due в формате ГГГГ-ММ-ДД.'
+function confirmDotProbe(){
+ show('Проверка обмена с Диском','<p>В отдельной папке checks появятся тестовые файлы. Сайт проверит прямую запись, повторное чтение и защиту от дублей. Рабочие карточки останутся без изменений.</p><p>Проверка использует доступ сайта к Диску. Права чата dot проверяются отдельно.</p>',
+  async()=>{
+   const path=await probeDot(adapter,label=>{$('#error').textContent=label+'…'})
+   toast('')
+   show('Обмен проверен','<p>Поручение, этап и завершение прочитаны повторно без дублей. Личная задача осталась на подтверждении.</p><code>app:/'+esc(path)+'</code>')
+  },'Начать проверку')
+}
+let exchange=Promise.resolve()
+function exchangeDot(){
+ if(!ui.live||ui.recovery)return Promise.resolve()
+ const run=async()=>{
+  if(ui.recovery)return
+  try{
+   const report=await syncDot(db,adapter)
+   ui.dot={...report,at:new Date()}
+  }catch(e){
+   ui.dot={...ui.dot,failed:true}
+   console.warn('Не удалось завершить обмен dot.',e.status??'')
+  }
+  if(!ui.recovery)render()
+ }
+ exchange=exchange.then(run,run)
+ return exchange
+}
+function decide(key,approve){
+ return guarded(async()=>{
+  const row=ui.dot?.pending?.find(r=>r.key===key)
+  if(!row)throw Error('Обновите предложения dot.')
+  await decideDot(db,adapter,row,approve)
+  ui.dot.pending=ui.dot.pending.filter(r=>r.key!==key)
+  await exchangeDot()
+  toast(approve?'Добавлено в личные задачи':'Предложение отклонено')
+ },'Сохраняется решение…')
 }
 async function copyGuide(){
  const feedback=$('#copyResult')
  try{
-  await navigator.clipboard.writeText(guideText())
+  await navigator.clipboard.writeText(dotGuide)
   feedback.textContent='Инструкция скопирована'
  }catch{
   if(!feedback.isConnected)return
@@ -322,7 +354,8 @@ const actions={
   if(v==='projects')ui.prTab='active'
   go(v)
  },
- create,agentHelp,copyGuide,allEvents:v=>allEvents(Number(v)||40),
+ create,agentHelp,copyGuide,dotProbe:confirmDotProbe,allEvents:v=>allEvents(Number(v)||40),
+ approveDot:v=>decide(v,true),rejectDot:v=>decide(v,false),
  agent:v=>{ui.agent=v;actions.go('log')},
  log:v=>{ui.log=v;ui.limit=60;render()},more:()=>{ui.limit+=60;render()},
  prTab:v=>{ui.prTab=v;render()},project:v=>go('projects',v),projects:()=>go('projects'),
@@ -345,7 +378,7 @@ const actions={
  zone:()=>show('Часовой пояс',field('timeZone','Часовой пояс для сроков и напоминаний',db.state.settings.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone,'text','required list="zones"')+
   '<datalist id="zones">'+options(Object.fromEntries((Intl.supportedValuesOf?.('timeZone')||['Europe/Moscow','UTC']).map(z=>[z,z])))+'</datalist>',
   saveForm('settings','main',db.state.settings.id?db.state.settings:undefined)),
- refresh:()=>guarded(async()=>{await sync();toast('Данные обновлены')},'Синхронизация…'),
+ refresh:()=>guarded(async()=>{await sync();toast(ui.dot?.failed?'Журнал обновлён. Проверьте обмен в «Агентах».':'Данные обновлены')},'Синхронизация…'),
  older:()=>guarded(async()=>{ui.backupLimit+=10;await serviceInfo()}),
  push:changePush,
  checkDisk:()=>guarded(async()=>{await testWrite(adapter);saved('Запись и повторное чтение совпали')},'Проверяю запись…'),
@@ -416,6 +449,7 @@ async function start(){
  if(!ui.recovery)ui.read=new Date()
  go(ui.recovery?'service':'home')
  if(!ui.recovery)route()
+ if(!ui.recovery)exchangeDot()
  window.addEventListener('hashchange',route)
  if(ui.live){
   const check=()=>{if(!document.hidden&&!modal.open&&!busy&&Date.now()-ui.read>30000)sync().catch(failure)}

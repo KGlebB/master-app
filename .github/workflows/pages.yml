@@ -28,6 +28,7 @@ jobs:
           node --input-type=module <<'JS'
           import {Store} from './lib/store.mjs'
           import {Demo,populate} from './lib/local.mjs'
+          import {probeDot} from './lib/dot-probe.mjs'
           import {dashboard,sections} from './views.mjs'
           import assert from 'node:assert/strict'
           const data = {getItem:k=>data[k]??null,setItem:(k,v)=>data[k]=v}
@@ -41,6 +42,8 @@ jobs:
           const copy=await db.verifyBackup(meta.name)
           assert.equal(copy.tasks.find(t=>t.id===task.id).status,'done')
           assert.equal(copy.tasks.length,db.state.tasks.length)
+          await probeDot(new Demo(data))
+          assert.equal((await db.refresh()).tasks.length,copy.tasks.length)
           for(const page of Object.keys(sections)){
             const html=dashboard(copy,{page,log:'assignments',filter:'all',limit:25,backups:[meta]})
             assert.ok(html.includes('<main>'))

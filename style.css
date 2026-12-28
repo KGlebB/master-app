@@ -167,6 +167,19 @@ button.tile{display:flex;align-items:stretch;flex-direction:column;justify-conte
 .guide li::marker{color:var(--blue);font-weight:750}
 .prompt p{user-select:all;font-size:13px;margin-top:12px}
 #copyResult:empty{display:none}
+.exchange{margin:-9px 0 19px;font-size:13px;overflow-wrap:anywhere}
+.exchange-head,.proposal{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.exchange-head{font-weight:700;color:#465679}
+.exchange-head span{font-size:12px;color:var(--muted);font-weight:550}
+.exchange-head button{margin-left:auto}
+.proposal{padding:12px 0;border-bottom:1px solid var(--line)}
+.proposal span{flex:1;min-width:min(100%,220px)}
+.proposal small{display:block;margin-top:3px}
+.proposal button{font-size:12px;height:36px;padding:0 11px}
+.exchange details,.exchange h3,details .notes{margin-top:12px}
+.exchange details summary{color:#a04a0f}
+.exchange details p{margin-top:6px}
+@media(max-width:520px){.exchange-head span{order:2;width:100%}.exchange-head{gap:3px 8px}.proposal span{flex-basis:100%}}
 @container (max-width:920px){
  .tile{--inset:18px}.bento{gap:15px}
  .figure span{font-size:12px}.tile-title{font-size:17px}.jump{width:26px;height:26px}
