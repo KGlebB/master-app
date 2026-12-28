@@ -1,3 +1,7 @@
+import {projectOf,placementOf} from './lib/relations.mjs'
+import {scopeOptions,scopeName,byTitle,taskWarnings} from './lib/planning.mjs'
+import {reportInfo,deadlineTone} from './planning.mjs'
+import {latestReport} from './lib/dot-entry.mjs'
 import {Store} from './lib/store.mjs'
 import {dialogEntry,acceptEntry} from './lib/dialog.mjs'
 import {syncDot,decideDot} from './lib/dot.mjs'
@@ -11,30 +15,12 @@ import {togglePush,pushStatus} from './lib/notifications.mjs'
 import {esc,icon,btn,ib,link,statuses,assignmentStatuses,priorities,agents,owners,sections,options,dateTime,empty,taskRow,events,eventTitle,attention,dashboard,today,dot} from './views.mjs'
 
 const $=sel=>document.querySelector(sel),app=$('#app'),modal=$('#modal')
-const ui={page:'home',filter:'active',projectFilter:'',project:'',prTab:'active',agent:'dot',log:'assignments',agentFilter:'all',agentProject:'',limit:60,live:false,read:null,write:null,failed:'',health:null,backups:null,backupLimit:5}
+const ui={page:'home',filter:'active',scope:'',view:getView(),collapsed:new Set(),agent:'dot',log:'assignments',agentFilter:'all',limit:60,live:false,read:null,write:null,failed:'',health:null,backups:null,backupLimit:5}
 let adapter,db,toastTimer,busy=false,formAction
 const id=()=>crypto.randomUUID()
 const task=v=>db.state.tasks.find(t=>t.id===v)
 const project=v=>db.state.projects.find(p=>p.id===v)
-
-function safeReader(){
- const state=db.state
- const text=(name,value)=>value!=null && value!==''?'<p>'+esc(name)+' · '+esc(value)+'</p>':''
- const projectList=[...state.projects,...state.activities,...state.tasks]
- const title=key=>projectList.find(t=>t.id===key)?.title||key
- const group=(name,items)=>'<section class="panel"><h2>'+name+' · '+items.length+'</h2>'+items.map(t=>
- '<details><summary>'+esc(t.title)+'</summary>'+text('ID',t.id)+text('Статус',statuses[t.status])+text('Срок',t.due)+text('Агент',agents[t.owner]?.name)+
- text('Деятельность',title(t.activityId))+text('Проект',title(t.projectId))+text('Привязка',title(t.placement?.slice(2)))+
- text('Родитель',title(t.parentId))+text('Предшественники',t.afterIds?.map(title).join(', '))+text('Задачи',t.taskIds?.map(title).join(', '))+
- text('Поручение',title(t.taskId))+text('Достигнута',t.achievedAt)+text('Готовность, %',t.progress)+
- text('Активно, мин',t.activeMinutes)+text('Прогноз',t.eta)+text('Заметки',t.notes)+link(t.url)+'</details>').join('')+'</section>'
- return '<main class="recovery"><header><h1>Мастер-апп · Просмотр</h1>'+btn('refresh','Обновить','outline')+btn('logout','Выйти','outline')+'</header>'+
- '<p class="warning">Данные нового формата. Для редактирования обновите страницу после выхода полной версии.</p><article class="grid">'+
- group('Деятельность',state.activities)+group('Проекты',state.projects)+group('Задачи',state.tasks.filter(t=>t.owner==='me'))+
- group('Вехи',state.milestones)+group('Поручения',state.tasks.filter(t=>t.owner==='dot'))+group('Отчёты',state.reports)+'</article></main>'
-}
-
-const render=()=>{if(db)app.innerHTML=db.hasV2?safeReader():dashboard(db.state,ui)}
+const render=()=>{if(db)app.innerHTML=dashboard(db.state,ui)}
 function toast(msg,permanent=false){
  clearTimeout(toastTimer)
  $('#toasts').textContent=msg
@@ -81,46 +67,169 @@ function saved(message){
  exchangeDot()
  toast(db.state.conflicts.length?'Есть разногласия. Выберите значение в уведомлениях.':message||(ui.live?'Сохранено на Диске':'Сохранено в деморежиме этой вкладки'))
 }
+function prepareWarning(notes){
+ return new Promise(resolve=>{
+  const dialog=document.createElement('dialog')
+  dialog.setAttribute('aria-label','Проверить изменения')
+  dialog.className='confirmation'
+  dialog.innerHTML='<form method="dialog"><h2>Проверить изменения</h2>'+
+   notes.map(s=>'<p>'+esc(s)+'</p>').join('')+
+   '<div class="actions"><button value="cancel" class="outline cancel" autofocus>Отмена</button><button class="primary" value="yes">Продолжить</button></div></form>'
+  dialog.onclose=()=>{const ok=dialog.returnValue==='yes';dialog.remove();resolve(ok)}
+  document.body.append(dialog)
+  dialog.showModal()
+ })
+}
 function saveForm(kind,key,base,convert=(d)=>d){
- let opId=id(),prev
+ let opId,prev,changes
  return async (data,all)=>{
-  const changes=convert(data,all)
-  const request=JSON.stringify(changes)
-  if(prev&&prev!==request)opId=id()
-  prev=request
-  await db.save(kind,key,changes,{opId,base})
+  // Retrying after a lost acknowledgement must preserve generated timestamps too.
+  const request=JSON.stringify(all?[...all.entries()]:data)
+  if(!opId||prev!==request){
+   changes=convert(data,all)
+   opId=id()
+   prev=request
+  }
+  const confirmed=new Set()
+  for(;;){
+   try{
+    await db.save(kind,key,changes,{opId,base,validateCurrent:state=>{
+     if(kind!=='task')return
+     const current=state.tasks.find(x=>x.id===key)
+     const patch=base?Object.fromEntries(Object.entries(changes).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(base[k]))):changes
+     const warnings=taskWarnings(state,current||base,patch).filter(s=>!confirmed.has(s))
+     if(warnings.length)throw Object.assign(Error('Подтвердите действие'),{warnings})
+    }})
+    break
+   }catch(error){
+    if(!error.warnings)throw error
+    toast('')
+    if(modal.open)$('#error').textContent=''
+    if(!await prepareWarning(error.warnings))return
+    for(const s of error.warnings)confirmed.add(s)
+   }
+  }
+  if(!base&&['activity','project'].includes(kind)){
+   ui.scope=''
+   ui.filter='active'
+   setView('tree')
+   go('plan')
+  }else if(!base&&kind==='milestone'&&ui.page==='plan'){
+   ui.scope='p:'+changes.projectId
+   ui.filter='all'
+  }
   saved()
  }
 }
+function getView(){
+ try{return localStorage.getItem('masterapp.plan.view')==='tree'?'tree':'dates'}catch{return 'dates'}
+}
+function setView(value){
+ ui.view=value
+ try{localStorage.setItem('masterapp.plan.view',value)}catch{}
+}
+
 const field=(name,label,value='',type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>'
 const select=(name,label,values,value)=>'<label>'+label+'<select name="'+name+'">'+options(values,value)+'</select></label>'
 const moreFields=t=>'<label>Описание<textarea rows="2" name="notes" maxlength="8000">'+esc(t.notes)+'</textarea></label>'+field('url','Ссылка на результат',t.url,'url','placeholder="https://"')
 const group=(...controls)=>'<div class="pair">'+controls.join('')+'</div>'
 const labels=records=>Object.fromEntries([['','Без привязки'],...records.map(p=>[p.id,p.title])])
 const archive=(t,kind)=>t.id?btn('archive',icon(t.archived?'ArchiveRestore':'Archive',16)+(t.archived?'Вернуть':'В архив'),'textlink',kind+'/'+t.id):''
-function editTask(t={},preset='me'){
- const key=t.id||id(),owner=t.owner||preset,agent=agents[owner]
- const refs=t.projectIds||[ui.project||(ui.page==='tasks'?ui.projectFilter:ui.page==='log'&&agent?ui.agentProject:'')].filter(Boolean)
- const choices=db.state.projects.filter(p=>!p.archived||refs.includes(p.id))
- show(agent?(t.id?'Поручение':'Новое поручение')+' · '+agent.name:t.id?'Задача':'Новая задача',
-  field('title','Название',t.title,'text','required maxlength="300" placeholder="Что нужно сделать?"')+
-  select('status','Статус',agent?assignmentStatuses:statuses,t.status)+
-  (agent?'<p>Поручение передайте в диалоге с '+esc(agent.name)+'. Здесь ведётся учёт работы.</p>':'')+
-  group(field('due','Срок',t.due,'date'),select('priority','Приоритет',priorities,t.priority))+
-  (choices.length?'<fieldset><legend>Проекты</legend>'+choices.map(p=>'<label class="chip"><input type="checkbox" name="projectIds" value="'+esc(p.id)+'" '+(refs.includes(p.id)?'checked':'')+'>'+dot(p)+esc(p.title)+'</label>').join('')+'</fieldset>':'')+
-  moreFields(t)+(t.id?'<div class="boxid">ID '+esc(t.id)+' '+link(t.url)+'</div>'+btn('history',icon('History',16)+'История','textlink',t.id):''),
-  saveForm('task',key,t.id?t:undefined,(d,a)=>({...d,...(!t.id?{owner}:{}),projectIds:a.getAll('projectIds')})),t.id?'Сохранить':agent?'Создать поручение':'Создать задачу',archive(t,'task'))
+const rowsFor=kind=>({task:db.state.tasks,project:db.state.projects,activity:db.state.activities,milestone:db.state.milestones,report:db.state.reports})[kind]||[]
+const record=(kind,key)=>rowsFor(kind).find(r=>r.id===key)
+const notesField=r=>'<label>Описание<textarea name="notes" rows="2" maxlength="8000">'+esc(r.notes)+'</textarea></label>'
+const optional=(list,selected)=>labels(list.filter(r=>!r.archived||r.id===selected))
+const taskLink=t=>btn('editTask',icon(t.status==='done'?'CircleCheck':'Circle',15)+esc(t.title)+(t.archived?' · Архив':''),'notice',t.id)
+const selectedScope=()=>ui.page==='plan'&&ui.scope!=='none'?ui.scope||'':''
+const checks=(name,list,selected=[])=>list.map(t=>'<label class="relation"><input name="'+name+'" type="checkbox" value="'+esc(t.id)+'" '+(selected.includes(t.id)?'checked':'')+'><span>'+esc(t.title)+(t.archived?' · Архив':'')+'</span></label>').join('')
+function relationships(t,key,placement,parentId){
+ const personal=db.state.tasks.filter(x=>x.owner==='me'&&x.id!==key)
+ const children=personal.filter(x=>x.parentId===key)
+ const waiting=personal.filter(x=>!x.archived||t.afterIds?.includes(x.id)).sort(byTitle)
+ const parent=task(parentId)
+ const members=db.state.milestones.filter(m=>m.taskIds.includes(key))
+ return select('placement','Деятельность или проект',scopeOptions(db.state,placement),placement)+
+  select('parentId','Родительская задача',optional(personal.sort(byTitle),parentId),parentId)+
+  (parent?.status==='done'?'<div class="advisory">Родительская задача завершена. Чтобы вернуть подзадачу в работу, сначала откройте родительскую.'+taskLink(parent)+'</div>':'')+
+  (waiting.length?'<details class="checklist" '+(t.afterIds?.length?'open':'')+'><summary>Выполнять после</summary><div>'+checks('afterIds',waiting,t.afterIds)+'</div></details>':'')+
+  (t.id?'<div class="sublist"><div class="title"><b>Подзадачи · '+children.length+'</b>'+btn('addChild',icon('Plus',15)+'Подзадача','textlink',key)+'</div>'+
+   children.map(taskLink).join('')+members.map(m=>btn('editMilestone',icon('Diamond',15)+esc(m.title),'notice',m.id)).join('')+'</div>':'')
 }
-function editProject(p={}){
+function editTask(t={},preset='me',scope=selectedScope(),parentId=''){
+ const key=t.id||id(),owner=t.owner||preset,agent=agents[owner]
+ const placement=t.id?placementOf(t):scope
+ const r=agent&&t.id?latestReport(db.state,key):null
+ show(agent?(t.id?'Поручение':'Новое поручение')+' · '+agent.name:t.id?'Задача':parentId?'Новая подзадача':'Новая задача',
+  field('title','Название',t.title,'text','required maxlength="300" placeholder="Что нужно сделать?"')+
+  (agent?(t.id?'<div class="report-detail"><small>Добавлено '+dateTime(t.createdAt)+' · '+esc(agent.name)+'</small>'+
+    reportInfo(r,t.status==='done')+(r?'<p class="notes">'+esc(r.title)+'</p><small>Отчёт · '+dateTime(r.at)+'</small>':'<p>Пока нет отчёта</p>')+
+    btn('addReport',icon('Plus',15)+'Добавить отчёт','textlink',key)+'</div>':'<p>Передайте поручение в диалоге с '+esc(agent.name)+'. Здесь ведётся учёт работы.</p>'):'')+
+  group(select('status','Статус',agent?assignmentStatuses:statuses,t.status),select('priority','Приоритет',priorities,t.priority))+
+  '<div class="date-field">'+field('due',agent?'Срок (необязательно)':'Срок',t.due,'date')+'<small aria-live="polite"></small></div>'+
+  (agent?'':relationships(t,key,placement,t.id?t.parentId:parentId))+
+  moreFields(t)+(t.id?'<div class="boxid">ID '+esc(t.id)+' '+link(t.url)+'</div>'+btn('history',icon('History',16)+'История','textlink',t.id):''),
+  saveForm('task',key,t.id?t:undefined,(d,a)=>({...d,...(!t.id?{owner}:{}),...(agent?{}:{afterIds:a.getAll('afterIds').sort()})})),
+  t.id?'Сохранить':agent?'Создать поручение':parentId?'Создать подзадачу':'Создать задачу',archive(t,'task'))
+ const form=modal.querySelector('form'),hint=form.querySelector('.date-field small')
+ const showDeadline=()=>{
+  const due=form.elements.due.value
+  const {tone,label}=deadlineTone({due,status:form.elements.status.value},today(db.state.settings))
+  hint.className='deadline '+tone
+  hint.textContent=due?label:''
+ }
+ form.elements.due.oninput=form.elements.status.onchange=showDeadline
+ showDeadline()
+}
+function editProject(p={},area=''){
+ const activityId=p.id?p.activityId:area||(selectedScope().startsWith('a:')?ui.scope.slice(2):'')
  show(p.id?'Изменить проект':'Новый проект',field('title','Название',p.title,'text','required maxlength="250"')+
- field('stage','Текущий этап',p.stage,'text','maxlength="150"')+moreFields(p),
+ select('activityId','Деятельность',optional(db.state.activities,activityId),activityId)+
+ field('stage','Текущий этап',p.stage,'text','maxlength="150"')+moreFields(p)+link(p.url)+
+ (p.id?btn('project',icon('FolderOpen',16)+'Открыть задачи проекта','textlink',p.id):''),
  saveForm('project',p.id||id(),p.id?p:undefined),p.id?'Сохранить':'Создать проект',archive(p,'project'))
+}
+function editActivity(a={}){
+ show(a.id?'Изменить деятельность':'Новая деятельность',field('title','Название',a.title,'text','required maxlength="250" placeholder="Например, Университет"')+
+ notesField(a),saveForm('activity',a.id||id(),a.id?a:undefined),a.id?'Сохранить':'Создать деятельность',archive(a,'activity'))
+}
+function editMilestone(m={},preset=''){
+ const projects=db.state.projects.filter(p=>!p.archived||p.id===m.projectId).sort(byTitle)
+ if(!projects.length)return show('Новая веха','<p>Для вехи нужен проект. Сначала создайте его или верните из архива.</p>'+btn('addProject','Создать проект','primary'))
+ const chosen=m.projectId||preset||(selectedScope().startsWith('p:')?ui.scope.slice(2):'')
+ const initial=projects.find(p=>p.id===chosen)?.id||projects[0].id
+ const taskPicker=pid=>{
+  const list=db.state.tasks.filter(t=>t.owner==='me'&&projectOf(t)===pid&&(!t.archived||m.taskIds?.includes(t.id))).sort(byTitle)
+  const missing=m.taskIds?.some(key=>!list.some(t=>key===t.id))
+  return (missing?'<p class="advisory">Задачи вне выбранного проекта будут исключены из вехи при сохранении.</p>':'')+
+    (list.length?'<fieldset><legend>Задачи вехи</legend><div>'+checks('taskIds',list,m.taskIds)+'</div></fieldset>':'<p>Задач в этом проекте пока нет. Их можно связать с вехой позже.</p>')
+ }
+ show(m.id?'Изменить веху':'Новая веха',field('title','Название',m.title,'text','required maxlength="250"')+
+ select('projectId','Проект',Object.fromEntries(projects.map(p=>[p.id,p.title])),initial)+field('due','Плановая дата',m.due,'date')+
+ '<div class="checklist" id="milestone-tasks">'+taskPicker(initial)+'</div>'+notesField(m)+
+ '<label class="choice"><input name="achieved" type="checkbox" '+(m.achievedAt?'checked':'')+'>Веха достигнута'+(m.achievedAt?' · '+dateTime(m.achievedAt):'')+'</label>',
+ saveForm('milestone',m.id||id(),m.id?m:undefined,({achieved,...d},all)=>({...d,taskIds:all.getAll('taskIds').sort(),achievedAt:achieved?m.achievedAt||new Date().toISOString():''})),
+ m.id?'Сохранить':'Создать веху',archive(m,'milestone'))
+ modal.querySelector('[name=projectId]').onchange=e=>$('#milestone-tasks').innerHTML=taskPicker(e.target.value)
+}
+function addReport(taskId){
+ const t=task(taskId)
+ if(t?.owner!=='dot')throw Error('Выберите поручение dot.')
+ const r=latestReport(db.state,taskId)
+ const local=d=>new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)
+ show('Отчёт по поручению dot','<p>'+esc(t.title)+'</p>'+
+ field('title','Комментарий агента','','text','maxlength="300" required')+
+ group(field('progress','Готовность, %',r?.progress??'','number','min="0" max="100"'),field('activeMinutes','Всего активно, мин',r?.activeMinutes??'','number','min="0" step="any"'))+
+ '<label class="choice"><input name="estimated" type="checkbox" '+(r?.estimated?'checked':'')+'>Активное время приблизительное</label>'+
+ field('eta','Ожидаемое время результата',r?.eta?local(new Date(r.eta)):'','datetime-local')+
+ '<p>Укажите местное время устройства. Неизвестные значения оставьте пустыми. Запись будет отмечена как внесённая вручную.</p>',
+ saveForm('report',id(),undefined,d=>({taskId,title:d.title,at:new Date().toISOString(),progress:d.progress===''?null:+d.progress,
+  activeMinutes:d.activeMinutes===''?null:+d.activeMinutes,estimated:d.activeMinutes!==''&&!!d.estimated,eta:d.eta?new Date(d.eta).toISOString():''})),'Записать отчёт')
 }
 function receive(){
  const example='{"type":"task","key":"review_4k6pc32","title":"Проверить план"}'
  show('Запись из диалога','<p>Вставьте одну запись dot или выбранную запись ChatGPT. Для личной задачи укажите только формулировку и срок. Данные писем сюда не копируйте.</p>'+
   '<label>Запись JSON<textarea name="entry" required rows="5" maxlength="4000" placeholder="'+esc(example)+'"></textarea></label>'+
-  '<details><summary>Формат</summary><code>'+esc(example)+'</code><p>Для личной задачи укажите тип personal. Для этапа работы укажите тип event и taskId из карточки. Повторяйте один и тот же key только при повторной отправке той же записи.</p></details>'+
+  '<details><summary>Формат</summary><code>'+esc(example)+'</code><p>Для личной задачи укажите тип personal. Для этапа работы укажите тип event и taskId поручения. Для отчёта dot используйте report по образцу в справке. Повторяйте один и тот же key только при повторной отправке той же записи.</p></details>'+
   '<label class="choice"><input type="checkbox" name="confirmed" required>Владелец подтвердил добавление</label>',
   async data=>{
    const entry=dialogEntry(data.entry,db.state)
@@ -136,26 +245,29 @@ function newEvent(taskId=''){
  const targets=db.state.tasks.filter(t=>personal?t.id===taskId:t.owner===ui.agent)
  show('Добавить запись',btn('receive',icon('MessagesSquare')+'Из диалога','textlink')+field('title','Событие','','text','required maxlength="300"')+
  field('at','Когда это произошло (время устройства)','','datetime-local')+
- group(select('taskId',personal?'Задача':'Поручение '+agents[ui.agent].name,personal?{[taskId]:task(taskId).title}:labels(targets),taskId),select('projectId','Проект',labels(db.state.projects)))+moreFields({})+
+ select('taskId',personal?'Задача':'Поручение '+agents[ui.agent].name,personal?{[taskId]:task(taskId).title}:labels(targets),taskId)+moreFields({})+
  '<p>Автор записи — владелец. Пустое время означает момент сохранения.</p>',
  saveForm('event',id(),undefined,d=>({...d,at:d.at?new Date(d.at).toISOString():''})),'Добавить')
 }
 function openEvent(e){
- const t=task(e.taskId),p=project(e.projectId)
+ const t=task(e.taskId),p=t?.owner==='dot'?null:project(e.projectId)
  show('Запись журнала','<h3>'+esc(eventTitle(e,t))+'</h3><p class="notes">'+esc(e.notes)+'</p><p>Автор — '+authorName(e.author)+'<br>Событие — '+dateTime(e.at)+'<br>Записано — '+dateTime(e.recordedAt)+'</p>'+
  (e.changes?.due!==undefined?'<p>Срок — '+esc(e.changes.due||'без срока')+'</p>':'')+
  (e.changes?.status?'<p>Статус — '+(agents[t?.owner]?assignmentStatuses:statuses)[e.changes.status]+'</p>':'')+
+ (e.kind==='report'?reportInfo(e,false,Date.parse(e.at)):'')+
+ (e.kind==='milestone'?btn('editMilestone',icon('Diamond')+'Открыть веху','textlink',e.recordId):'')+
+ (e.kind==='activity'?btn('editActivity',icon('Layers')+'Открыть деятельность','textlink',e.recordId):'')+
  link(e.url)+(t?btn('editTask',icon('SquareCheckBig')+esc(t.title),'notice',t.id):'')+
  (p?btn('project',icon('Folder')+esc(p.title),'notice',p.id):''))
 }
 function search(){
- show('Поиск по всем разделам','<input aria-label="Запрос" type="search" placeholder="Проекты, поручения, задачи и события"><div id="found"></div>')
+ show('Поиск по всем разделам','<input aria-label="Запрос" type="search" placeholder="Задачи, проекты, вехи, деятельность, поручения"><div id="found"></div>')
  const input=modal.querySelector('input')
  input.oninput=()=>{
   const q=input.value.trim().toLocaleLowerCase()
   const match=item=>(item.title+' '+item.notes).toLocaleLowerCase().includes(q)
-  const results=[...db.state.tasks.filter(match).map(t=>taskRow(t,db.state,true)),...db.state.projects.filter(match).map(p=>btn('project',dot(p)+esc(p.title),'notice',p.id))]
-  $('#found').innerHTML=q?(results.slice(0,25).join('')+db.state.events.filter(e=>e.kind==='event'&&match(e)).slice(0,15).map(e=>events([e],db.state)).join('')||empty('Нет совпадений','Search')):''
+  const results=[...db.state.tasks.filter(match).map(t=>taskRow(t,db.state,true)),...db.state.activities.filter(match).map(a=>btn('editActivity',icon('Layers')+esc(a.title),'notice',a.id)),...db.state.milestones.filter(match).map(m=>btn('editMilestone',icon('Diamond')+esc(m.title),'notice',m.id)),...db.state.projects.filter(match).map(p=>btn('project',dot(p)+esc(p.title),'notice',p.id))]
+  $('#found').innerHTML=q?(results.slice(0,25).join('')+db.state.events.filter(e=>['event','report'].includes(e.kind)&&match(e)).slice(0,15).map(e=>events([e],db.state)).join('')||empty('Нет совпадений','Search')):''
  }
 }
 function login(){
@@ -192,12 +304,12 @@ function welcome(error=''){
  '<small>'+icon('LockKeyhole',15)+'Доступ только к папке MasterApp на Яндекс Диске</small></div></section></div>'
 }
 function confirmProbe(){
- show('Проверка синхронизации','<p>В отдельной папке checks на Диске будут созданы два тестовых проекта и одна задача. Два клиента этой вкладки проверят срок, завершение, резервную копию и восстановление.</p><p>Тестовые файлы останутся в папке проверки. Рабочие записи сохранятся без изменений.</p>',
+ show('Проверка синхронизации','<p>В отдельной папке checks на Диске будут созданы тестовые задачи, проект, деятельность, веха и отчёт агента. Два клиента этой вкладки проверят срок, завершение, резервную копию и восстановление.</p><p>Тестовые файлы останутся в папке проверки. Рабочие записи сохранятся без изменений.</p>',
   async()=>{
    const start=performance.now()
    const result=await probe(adapter,label=>{$('#error').textContent=label+'…'})
    toast('')
-   show('Проверка пройдена','<p>Одна задача в двух проектах. Сверено событий — '+result.count+'. Копия восстановлена в тестовой папке.</p>'+
+   show('Проверка пройдена','<p>Связи и записи dot совпадают. Сверено событий — '+result.count+'. Обе копии восстановлены в отдельных тестовых папках.</p>'+
     '<div>'+result.measurements.map(m=>'<div class="kv"><span>'+esc(m.label)+'</span><b>'+m.ms+' мс</b></div>').join('')+'</div>'+
     '<strong>Общее время — '+((performance.now()-start)/1000).toFixed(1)+' с</strong><code>app:/'+esc(result.folder)+'</code>')
   },'Начать проверку')
@@ -266,11 +378,10 @@ async function sync(){
  if(ui.page==='service')await serviceInfo()
  else await updateHealth()
 }
-function go(page,project=''){
+function go(page){
  modal.close()
  document.body.classList.remove('menu')
  ui.page=page
- ui.project=project
  document.title=sections[page][0]+' · Мастер-апп'
  render()
  window.scrollTo(0,0)
@@ -292,23 +403,24 @@ function quick(kind,t,patch){
 function conflict(v){
  const c=db.state.conflicts.find(item=>item.id===v)
  if(!c)throw Error('Конфликт уже разрешён.')
- const name=({title:'Название',due:'Срок',owner:'Исполнитель',priority:'Приоритет',notes:'Описание',projectIds:'Проекты',status:'Статус',url:'Ссылка',archived:'Архив',stage:'Этап',timeZone:'Часовой пояс'})[c.field]||c.field
- const value=x=>Array.isArray(x)?x.map(i=>project(i)?.title||i).join(', '):(typeof x==='boolean'?x?'Да':'Нет':({status:statuses,priority:priorities,owner:owners})[c.field]?.[x]||x)
- show('Выберите версию','<h3>'+esc(task(c.recordId)?.title||project(c.recordId)?.title||'Настройки')+'</h3><p>'+esc(name)+'</p>'+
+ const name=({title:'Название',due:'Срок',owner:'Исполнитель',priority:'Приоритет',notes:'Описание',projectIds:'Проекты',placement:'Привязка',activityId:'Деятельность',projectId:'Проект',parentId:'Родитель',afterIds:'Выполнять после',taskIds:'Задачи вехи',achievedAt:'Дата достижения',status:'Статус',url:'Ссылка',archived:'Архив',stage:'Этап',timeZone:'Часовой пояс'})[c.field]||c.field
+ const value=x=>Array.isArray(x)?x.map(i=>c.field==='projectIds'?project(i)?.title||i:task(i)?.title||i).join(', '):
+  c.field==='placement'?scopeName(db.state,x):c.field==='activityId'?record('activity',x)?.title:c.field==='projectId'?project(x)?.title:c.field==='parentId'?task(x)?.title:(typeof x==='boolean'?x?'Да':'Нет':({status:statuses,priority:priorities,owner:owners})[c.field]?.[x]||x)
+ show('Выберите версию','<h3>'+esc(record(c.kind,c.recordId)?.title||'Настройки')+'</h3><p>'+esc(name)+'</p>'+
  c.values.map((x,i)=>'<label class="choice"><input required type="radio" name="choice" value="'+i+'">'+esc(value(x)||'Пустое значение')+'</label>').join(''),
  async d=>{await db.resolve(c.id,c.values[d.choice]);saved()})
 }
 function create(){
  const choice=(action,label,symbol,value='')=>btn(action,icon(symbol,20)+label+icon('ChevronRight',16),'notice',value)
- show('Создать','<div class="create-menu">'+choice('addProject','Проект','FolderOpen')+
-  choice('addAssignment','Поручение для '+agents[ui.agent].name,'Bot',ui.agent)+
-  choice('addTask','Личная задача','SquareCheckBig')+choice('addEvent','Запись журнала','History')+'</div>')
+ show('Создать','<div class="create-menu">'+choice('addTask','Личная задача','SquareCheckBig')+choice('addProject','Проект','FolderOpen')+
+  choice('addActivity','Деятельность','Layers')+choice('addMilestone','Веха','Diamond')+
+  (ui.page==='plan'?'':choice('addAssignment','Поручение для '+agents[ui.agent].name,'Bot',ui.agent)+choice('addEvent','Запись журнала','History'))+'</div>')
 }
 function agentHelp(){
  show('Как работает dot','<p>Давайте поручения в чате. Агент может записывать их прямо на Яндекс Диск, даже когда сайт закрыт и сервер выключен.</p>'+
   '<ol class="guide"><li>Скопируйте инструкцию в диалог с dot. Ему нужен доступ на чтение и запись в «Приложения/MasterApp/dot».</li>'+
-  '<li>Для каждого изменения dot сохраняет файл в <b>inbox</b>. При открытии и обновлении сайт проверяет файлы и вносит поручения, этапы и результаты в журнал.</li>'+
-  '<li>Личные задачи появятся только после вашего подтверждения в «Агентах».</li></ol>'+
+  '<li>Для каждого изменения dot сохраняет файл в <b>inbox</b>. При открытии и обновлении сайт проверяет файлы и вносит поручения, отчёты и результаты в журнал.</li>'+
+  '<li>В отчёте dot указывает текущий этап, готовность, активное время и прогноз до результата.</li><li>Личные задачи появятся только после вашего подтверждения в «Агентах».</li></ol>'+
   '<details class="prompt"><summary>Инструкция для чата с dot</summary><p class="notes">'+esc(dotGuide)+'</p></details>'+
   btn('copyGuide',icon('Copy',16)+'Скопировать инструкцию','outline')+'<span role="status" id="copyResult"></span>'+
   '<details><summary>Формат файлов и примеры</summary><p class="notes">'+esc(dotReadme.slice(dotReadme.indexOf('Пути указаны')))+'</p></details>'+
@@ -319,12 +431,12 @@ function confirmDotProbe(){
   async()=>{
    const path=await probeDot(adapter,label=>{$('#error').textContent=label+'…'})
    toast('')
-   show('Обмен проверен','<p>Поручение, этап и завершение прочитаны повторно без дублей. Личная задача осталась на подтверждении.</p><code>app:/'+esc(path)+'</code>')
+   show('Обмен проверен','<p>Поручение, отчёт и завершение прочитаны повторно без дублей. Личная задача осталась на подтверждении.</p><code>app:/'+esc(path)+'</code>')
   },'Начать проверку')
 }
 let exchange=Promise.resolve()
 function exchangeDot(){
- if(!ui.live||ui.recovery||db.hasV2)return Promise.resolve()
+ if(!ui.live||ui.recovery)return Promise.resolve()
  const run=async()=>{
   if(ui.recovery)return
   try{
@@ -367,18 +479,28 @@ function allEvents(limit=40){
 const actions={
  menu:()=>document.body.classList.toggle('menu'),close:()=>modal.close(),
  go:v=>{
-  if(v==='tasks')Object.assign(ui,{filter:'active',projectFilter:''})
-  if(v==='log')Object.assign(ui,{log:'assignments',agentFilter:'all',agentProject:'',limit:60})
-  if(v==='projects')ui.prTab='active'
+  if(v==='log')Object.assign(ui,{log:'assignments',agentFilter:'all',limit:60})
   go(v)
  },
+ view:v=>{setView(v);render()},
+ fold:v=>{if(ui.collapsed.has(v))ui.collapsed.delete(v);else ui.collapsed.add(v);render()},
  create,agentHelp,copyGuide,dotProbe:confirmDotProbe,allEvents:v=>allEvents(Number(v)||40),
  approveDot:v=>decide(v,true),rejectDot:v=>decide(v,false),
  agent:v=>{ui.agent=v;actions.go('log')},
  log:v=>{ui.log=v;ui.limit=60;render()},more:()=>{ui.limit+=60;render()},
- prTab:v=>{ui.prTab=v;render()},project:v=>go('projects',v),projects:()=>go('projects'),
- addProject:()=>editProject(),editProject:v=>editProject(project(v)),
- addTask:()=>editTask(),addAssignment:v=>editTask({},v),editTask:v=>editTask(task(v)),
+ project:v=>{ui.scope='p:'+v;ui.filter='all';ui.collapsed.clear();setView('tree');go('plan')},
+ addActivity:()=>editActivity(),editActivity:v=>editActivity(record('activity',v)),
+ addProject:v=>editProject({},v),editProject:v=>editProject(project(v)),
+ addMilestone:v=>editMilestone({},v),editMilestone:v=>editMilestone(record('milestone',v)),
+ achieve:v=>{
+  const m=record('milestone',v)
+  const undo=!!m.achievedAt
+  show(undo?'Вернуть веху в работу':'Подтвердить достижение','<p>'+esc(m.title)+'</p>',
+   saveForm('milestone',v,m,()=>({achievedAt:undo?'':new Date().toISOString()})),undo?'Вернуть':'Веха достигнута')
+ },
+ addTask:v=>editTask({},'me',v||selectedScope()),addAssignment:v=>editTask({},v),editTask:v=>editTask(task(v)),
+ addChild:v=>editTask({},'me',placementOf(task(v)),v),addReport,
+
  addEvent:v=>newEvent(v),event:v=>openEvent(db.state.events.find(e=>e.id===v)),
  history:v=>show(agents[task(v)?.owner]?'История поручения':'История задачи',btn('addEvent',icon('Plus')+'Добавить запись','outline',v)+events(db.state.events.filter(e=>e.taskId===v),db.state)),
  search,conflict,receive,
@@ -388,7 +510,7 @@ const actions={
  demo:()=>{sessionStorage.setItem('masterapp.mode','demo');sessionStorage.removeItem('masterapp.target');location.replace(redirect)},
  logout:()=>{ui.pushOperation?.abort();sessionStorage.removeItem('masterapp.mode');sessionStorage.removeItem('masterapp.target');location.replace(redirect)},
  toggle:v=>quick('task',task(v),{status:task(v).status==='done'?'todo':'done'}),
- archive:v=>{const [kind,key]=v.split('/'),record=kind==='task'?task(key):project(key);quick(kind,record,{archived:!record.archived})},
+ archive:v=>{const [kind,key]=v.split('/'),item=record(kind,key);quick(kind,item,{archived:!item.archived})},
  flag:v=>show('Приоритет задачи',select('priority','Приоритет',priorities,task(v).priority),saveForm('task',v,task(v))),
  due:v=>show('Перенести срок',field('due','Дата',task(v).due,'date')+
   '<div class="actions">'+btn('setDate','Сегодня','outline','0')+btn('setDate','Завтра','outline','1')+btn('setDate','Без срока','outline')+'</div>',saveForm('task',v,task(v))),
@@ -408,23 +530,22 @@ const actions={
   const state=await db.verifyBackup(v)
   toast('')
   const personal=state.tasks.filter(t=>t.owner==='me').length
-  show('Копия проверена','<p>Личных задач — '+personal+'<br>Поручений — '+(state.tasks.length-personal)+'<br>Проектов — '+state.projects.length+'<br>Событий — '+state.events.length+'</p><p>Восстановление создаст отдельную папку для сверки. Рабочие записи сохранятся.</p>',
+  show('Копия проверена','<p>Личных задач — '+personal+'<br>Поручений — '+(state.tasks.length-personal)+'<br>Проектов — '+state.projects.length+'<br>Деятельностей — '+state.activities.length+'<br>Вех — '+state.milestones.length+'<br>Отчётов — '+state.reports.length+'<br>Событий — '+state.events.length+'</p><p>Восстановление создаст отдельную папку для сверки. Рабочие записи сохранятся.</p>',
    async()=>{const name='restores/'+id();await adapter.ensureDir(name);await db.restore(v,subfolder(adapter,name));toast('');show('Сверка пройдена','<p>Создана отдельная копия в '+(ui.live?'папке приложения на Диске':'деморежиме')+'.</p><code>'+esc(name)+'</code>')},'Восстановить отдельно')
  },'Проверяю копию…')
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-act]')
- if(!b||busy||db?.hasV2&&!['close','refresh','logout'].includes(b.dataset.act))return
+ if(!b||busy)return
  if(ui.recovery&&!['close','logout','connect','refresh','older','verify','checkDisk','probe'].includes(b.dataset.act))return
  try{actions[b.dataset.act](b.dataset.value||'')}catch(error){failure(error)}
 })
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape')document.body.classList.remove('menu')
- if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();if(db&&!db.hasV2&&!ui.recovery&&!modal.open&&!busy)search()}
+ if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();if(db&&!ui.recovery&&!modal.open&&!busy)search()}
 })
-app.onchange=e=>{if(['filter','projectFilter','agentFilter','agentProject'].includes(e.target.id)){ui[e.target.id]=e.target.value;render()}}
+app.onchange=e=>{if(['filter','scope','agentFilter'].includes(e.target.id)){ui[e.target.id]=e.target.value;ui.collapsed.clear();render()}}
 function route(){
- if(db?.hasV2)return
  const key=location.hash.match(/^#task\/([\w-]+)$/)?.[1]
  if(key)sessionStorage.setItem('masterapp.target',key)
  if(key||location.hash==='#home')history.replaceState(null,'',location.pathname)
@@ -432,7 +553,7 @@ function route(){
  if(!pending)return
  if(!ui.live)return login()
  sessionStorage.removeItem('masterapp.target')
- if(task(pending))editTask(task(pending))
+ if(task(pending)){go(task(pending).owner==='dot'?'log':'plan');editTask(task(pending))}
  else toast('Задача недоступна')
 }
 async function start(){
@@ -447,7 +568,7 @@ async function start(){
   }catch(e){sessionStorage.removeItem('masterapp.mode');return welcome(e.message)}
   ui.live=true
   sessionStorage.setItem('masterapp.mode','disk')
-  db=new Store(adapter,{legacy:true})
+  db=new Store(adapter)
   try{await db.init()}
   catch(e){ui.recovery=true;ui.failed='Не удалось открыть рабочий журнал. '+e.message}
  }else if(mode==='disk' && performance.getEntriesByType('navigation')[0]?.type==='reload'){
@@ -456,7 +577,7 @@ async function start(){
   return connect().catch(e=>welcome(e.message))
  }else if(mode==='demo'&&!location.hash.startsWith('#task/')){
   adapter=new Demo()
-  db=new Store(adapter,{legacy:true})
+  db=new Store(adapter)
   await db.init()
   await populate(db)
  }else{

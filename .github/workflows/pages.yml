@@ -21,40 +21,74 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - name: Check modules and exercise task lifecycle
+      - name: Check planning, agent isolation and mixed journal recovery
         run: |
           set -euo pipefail
           for file in *.mjs lib/*.mjs assets/*.mjs sw.js; do node --check "$file"; done
           node --input-type=module <<'JS'
           import {Store} from './lib/store.mjs'
           import {Demo,populate} from './lib/local.mjs'
+          import {placementOf,projectOf} from './lib/relations.mjs'
+          import {probe} from './lib/probe.mjs'
           import {probeDot} from './lib/dot-probe.mjs'
           import {dashboard,sections} from './views.mjs'
           import assert from 'node:assert/strict'
-          const data = {getItem:k=>data[k]??null,setItem:(k,v)=>data[k]=v}
-          const db = new Store(new Demo(data))
+          const storage=()=>new Demo({getItem(k){return this[k]??null},setItem(k,v){this[k]=v}})
+          const disk=storage()
+          const db = new Store(disk)
           await db.init()
           await populate(db)
-          const task = db.state.tasks.find(t=>t.projectIds.length>1)
-          assert.ok(task)
-          await db.save('task',task.id,{status:'done'})
+          assert.equal(db.hasV2,true)
+          assert.deepEqual(db.state.issues,[])
+          const child=db.state.tasks.find(t=>t.owner==='me' && t.parentId && t.status!=='done')
+          assert.ok(child)
+          const milestone=db.state.milestones.find(m=>m.taskIds.includes(child.id))
+          assert.ok(milestone)
+          assert.equal(projectOf(child),milestone.projectId)
+          const project=db.state.projects.find(p=>p.id===milestone.projectId)
+          assert.ok(db.state.activities.some(a=>a.id===project.activityId))
+          await assert.rejects(db.save('task',child.parentId,{status:'done'}),/подзадачи/)
+          await db.save('task',child.id,{status:'done'})
+          assert.notEqual(db.state.tasks.find(t=>t.id===child.parentId).status,'done')
+          const reached=new Date().toISOString()
+          await db.save('milestone',milestone.id,{achievedAt:reached})
           const meta=await db.backup()
           const copy=await db.verifyBackup(meta.name)
-          assert.equal(copy.tasks.find(t=>t.id===task.id).status,'done')
-          assert.equal(copy.tasks.length,db.state.tasks.length)
-          await probeDot(new Demo(data))
-          assert.equal((await db.refresh()).tasks.length,copy.tasks.length)
-          for(const page of Object.keys(sections)){
-            const html=dashboard(copy,{page,log:'assignments',filter:'all',limit:25,backups:[meta]})
+          assert.equal(copy.tasks.find(t=>t.id===child.id).status,'done')
+          assert.equal(copy.milestones.find(m=>m.id===milestone.id).achievedAt,reached)
+          assert.deepEqual(await db.restore(meta.name,storage()),copy)
+          const legacy=new Store(disk,{legacy:true})
+          assert.deepEqual(await legacy.init(),copy)
+          await assert.rejects(legacy.save('task',child.id,{status:'doing'}),/просмотр/)
+          assert.equal((await probe(disk)).count,10)
+          await probeDot(disk)
+          assert.deepEqual(await db.refresh(),copy)
+          assert.deepEqual(Object.keys(sections).sort(),['home','log','plan','service'])
+          const ids=rows=>rows.map(r=>r.id).sort()
+          const values=(html,action)=>[...html.matchAll(/data-act="([^"]+)" data-value="([^"]*)"/g)]
+            .filter(m=>m[1]===action).map(m=>m[2]).sort()
+          const render=(page,view='dates',log='assignments')=>{
+            const html=dashboard(copy,{page,view,log,filter:'all',agentFilter:'all',limit:100,backups:[meta]})
             assert.ok(html.includes('<main>'))
-            if(page==='home')assert.ok(html.includes('class="bento"'))
-            if(page==='log')assert.ok(html.includes('data-act="agentHelp"'))
-            if(page==='tasks'||page==='log'){
-              for(const row of copy.tasks){
-                assert.equal(html.includes('data-act="toggle" data-value="'+row.id+'"'),row.owner===(page==='tasks'?'me':'dot'))
-              }
-            }
+            return html
           }
+          assert.ok(render('home').includes('data-act="go" data-value="plan"'))
+          assert.ok(render('service').includes(meta.name))
+          for(const view of ['tree','dates']){
+            const plan=render('plan',view)
+            assert.deepEqual(values(plan,'toggle'),ids(copy.tasks.filter(t=>t.owner==='me'&&!t.archived)))
+            assert.deepEqual(values(plan,'achieve'),ids(copy.milestones.filter(m=>!m.archived)))
+          }
+          const assignments=copy.tasks.filter(t=>t.owner==='dot'&&!t.archived)
+          assert.ok(assignments.length && copy.reports.length)
+          assert.ok(assignments.every(t=>!placementOf(t)&&!t.parentId&&!t.afterIds.length))
+          const log=render('log')
+          assert.ok(log.includes('data-act="agentHelp"'))
+          assert.deepEqual(values(log,'toggle'),ids(assignments))
+          const journal=values(render('log','dates','journal'),'event')
+          const agentIds=new Set(assignments.map(t=>t.id))
+          assert.deepEqual(journal,ids(copy.events.filter(e=>agentIds.has(e.taskId))))
+          assert.ok(copy.reports.every(r=>agentIds.has(r.taskId)))
           JS
       - name: Collect static files
         run: |
