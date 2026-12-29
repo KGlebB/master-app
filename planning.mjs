@@ -1,4 +1,4 @@
-import {esc,icon,btn,ib,options,priorityFlag,agents,statuses,assignmentStatuses,dateTime,ordered,today,dueText,empty,dot,badge} from './components.mjs'
+import {switcher,esc,icon,btn,ib,options,priorityFlag,agents,statuses,assignmentStatuses,dateTime,ordered,today,dueText,empty,dot,badge} from './components.mjs'
 import {dueDay,dueLater,pastDue,clockTime} from './lib/schedule.mjs'
 import {assignmentHistory} from './assignment-history.mjs'
 import {placementOf,projectOf} from './lib/relations.mjs'
@@ -9,6 +9,15 @@ import {dateKey} from './lib/local.mjs'
 const filters={active:'Открытые',all:'Все статусы',today:'На сегодня',late:'Просроченные'}
 const byId=(list,id)=>list?.find(r=>r.id===id)
 const meta=text=>'<span>'+text+'</span>'
+
+// Keep every disclosure on the same fold action, including nested branches.
+function disclosure(ui,token,description,cls,content=''){
+ const folded=!!ui.collapsed?.has(token)
+ const label=esc((folded?'Развернуть':'Свернуть')+' '+description)
+ return '<button type="button" class="'+cls+'" data-act="fold" data-value="'+esc(token)+
+  '" aria-label="'+label+'" aria-expanded="'+!folded+'"'+(content?'':' title="'+label+'"')+'>'+
+  icon('ChevronDown','sm')+content+'</button>'
+}
 export function deadlineTone(t,day,time=clockTime()){
  const late=t.status!=='done'&&pastDue(t.due,day,time)
  const date=dueDay(t.due)
@@ -18,7 +27,7 @@ export function deadlineTone(t,day,time=clockTime()){
 function deadline(t,day,settings){
  const {tone,label}=deadlineTone(t,day,clockTime(settings))
  const late=tone==='overdue'
- return btn(t.isMilestone?'editMilestone':'due',icon(late?'Clock3':'CalendarDays',15)+label,
+ return btn(t.isMilestone?'editMilestone':'due',icon(late?'Clock3':'CalendarDays','sm')+label,
   'date deadline '+tone,t.id,(t.isMilestone?'Веха — ':'Перенести срок — ')+t.title)
 }
 export function reportInfo(r,done=false,now=Date.now()){
@@ -37,13 +46,13 @@ export function assignmentRow(t,state,ui,details=''){
  const reportStatus=r?'Отчёт · '+dateTime(r.at):'Нет оценки'
  const day=today(state.settings)
  return '<section class="assignment'+(done?' completed':'')+'"><div class="assignment-head">'+
- btn('toggle',done?icon('Check',14):'','check',t.id,(done?'Открыть повторно — ':'Завершить — ')+t.title)+
+ btn('toggle',done?icon('Check','sm'):'','check',t.id,(done?'Открыть повторно — ':'Завершить — ')+t.title)+
  btn('editTask','<strong>'+esc(t.title)+'</strong>','itemname',t.id)+
  '<span class="tag s-'+t.status+'">'+assignmentStatuses[t.status]+'</span>'+ib('editTask','Ellipsis','Действия с поручением',t.id)+'</div>'+
  details+'<div class="assignment-body"><div class="last-report"><p>'+esc(r?.title||'Пока нет отчёта')+'</p><small>'+reportStatus+'</small></div>'+
- reportInfo(r,done)+'</div><div class="assignment-foot"><small>dot · Добавлено '+dateTime(t.createdAt)+'</small>'+
+ reportInfo(r,done)+'</div><div class="assignment-foot"><small>dot · Добавлено <span>'+dateTime(t.createdAt)+'</span></small>'+
  (t.due?deadline(t,day,state.settings):'')+priorityFlag(t)+
- (ui?'':btn('history',icon('History',15)+'История','textlink',t.id))+'</div>'+
+ (ui?'':btn('history',icon('History','sm')+'История','textlink',t.id))+'</div>'+
  (ui?assignmentHistory(t,state,ui):'')+'</section>'
 }
 export function taskRow(t,state,showOwner=false,tree=false){
@@ -56,24 +65,25 @@ export function taskRow(t,state,showOwner=false,tree=false){
  const names=[byId(state.activities,project?.activityId)?.title,scopeName(state,placement)].filter(Boolean)
  const info=[
   !tree&&meta((project?dot(project):'')+esc(names.join(' · '))),
-  parent&&(!tree||tree==='root')&&meta(icon('CornerDownRight',13)+esc(parent.title)),
+  parent&&(!tree||tree==='root')&&meta(icon('CornerDownRight','sm')+esc(parent.title)),
   t.status!=='todo'&&meta(statuses[t.status]),
-  children.length&&meta(icon('ListChecks',14)+children.filter(x=>x.status==='done').length+' из '+children.length),
-  !done&&waiting.length&&meta(icon('GitBranch',13)+'Блокирующая задача «'+esc(waiting[0].title)+'»'+(waiting.length>1?' +'+(waiting.length-1):'')),
-  dueLater(t.due,parent?.due)&&meta(icon('TriangleAlert',13)+'Позже родительской задачи'),
+  children.length&&meta(icon('ListChecks','sm')+children.filter(x=>x.status==='done').length+' из '+children.length),
+  !done&&waiting.length&&meta(icon('GitBranch','sm')+'Блокирующая задача «'+esc(waiting[0].title)+'»'+(waiting.length>1?' +'+(waiting.length-1):'')),
+  dueLater(t.due,parent?.due)&&meta(icon('TriangleAlert','sm')+'Позже родительской задачи'),
   showOwner&&meta('Моя задача')
  ].filter(Boolean).join('')
  return '<div class="task '+(done?'done':'')+'">'+
- btn('toggle',done?icon('Check',14):'','check',t.id,(done?'Открыть повторно — ':'Завершить — ')+t.title)+
+ btn('toggle',done?icon('Check','sm'):'','check',t.id,(done?'Открыть повторно — ':'Завершить — ')+t.title)+
  btn('editTask','<strong>'+esc(t.title)+'</strong>'+(info?'<small>'+info+'</small>':''),'itemname',t.id)+
  deadline(t,day,state.settings)+priorityFlag(t)+
  ib('editTask','Ellipsis','Действия с задачей',t.id)+'</div>'
 }
-export function workList(state,ui){
+export function workList(state,ui,toolbar=control=>control){
  const filter=ui.agentFilter||'all'
  const day=today(state.settings),time=clockTime(state.settings)
  const tasks=ordered(state.tasks.filter(t=>t.owner===(ui.agent||'dot')&&matchesFilter(t,filter,day,time)))
- return '<div class="filters"><select aria-label="Фильтр по статусу" id="agentFilter">'+options({...filters,...assignmentStatuses,archived:'Архив'},filter)+'</select>'+badge(tasks.length)+'</div>'+
+ const control='<div class="filters"><select aria-label="Фильтр по статусу" id="agentFilter">'+options({...filters,...assignmentStatuses,archived:'Архив'},filter)+'</select>'+badge(tasks.length)+'</div>'
+ return toolbar(control)+
  (tasks.length?'<div class="assignments">'+tasks.map(t=>assignmentRow(t,state,ui)).join('')+'</div>':empty('Поручений нет','Bot'))
 }
 function milestoneRow(m,state,tree){
@@ -81,24 +91,22 @@ function milestoneRow(m,state,tree){
  const progress=tasks.length?'Выполнено '+tasks.filter(t=>t.status==='done').length+' из '+tasks.length:'Нет связанных задач'
  const label=tree?'Веха':'Веха · '+(byId(state.projects,m.projectId)?.title||'Проект')
  return '<div class="task milestone'+(m.achievedAt?' achieved':'')+'">'+
- btn('achieve',icon(m.achievedAt?'CheckCheck':'Diamond',19),'diamond',m.id,(m.achievedAt?'Вернуть веху — ':'Отметить достижение — ')+m.title)+
+ btn('achieve',icon(m.achievedAt?'CheckCheck':'Diamond'),'ib diamond',m.id,(m.achievedAt?'Вернуть веху — ':'Отметить достижение — ')+m.title)+
  btn('editMilestone','<strong>'+esc(m.title)+'</strong><small>'+meta(esc(label))+meta(progress)+(m.achievedAt?meta('Достигнута '+dateTime(m.achievedAt)):'')+'</small>','itemname',m.id)+
  deadline(m,today(state.settings),state.settings)+ib('editMilestone','Ellipsis','Изменить веху',m.id)+'</div>'
 }
 function taskReference(t){
- return btn('editTask',icon('Link2',16)+'<span>'+esc(t.title)+'</span>'+icon('ArrowUpRight',14),
+ return btn('editTask',icon('Link2','sm')+'<span>'+esc(t.title)+'</span>'+icon('ArrowUpRight','sm'),
   'task-reference',t.id,'Открыть связанную задачу — '+t.title)
 }
 function milestoneGroup(m,state,content,ui){
  const tree=!!ui,token='milestone/'+m.id
  const folded=!!content&&ui?.collapsed?.has(token)
- const label=(folded?'Развернуть':'Свернуть')+' задачи вехи — '+m.title
- const fold=tree&&content?'<button type="button" class="ib milestone-fold" data-act="fold" data-value="'+esc(token)+
-  '" aria-label="'+esc(label)+'" aria-expanded="'+!folded+'">'+icon(folded?'ChevronRight':'ChevronDown',16)+'</button>':''
+ const fold=tree&&content?disclosure(ui,token,'задачи вехи — '+m.title,'ib milestone-fold'):''
  const status=m.archived?' · Архив':m.achievedAt?' · Достигнута':''
  // A caption supplies context without a second achievement action or a false deadline.
  const header=m.isMilestone?milestoneRow(m,state,tree):
-  btn('editMilestone',icon('Diamond',15)+'<span>'+esc(m.title+status)+'</span>','milestone-caption',m.id,'Веха — '+m.title+status)
+  btn('editMilestone',icon('Diamond','sm')+'<span>'+esc(m.title+status)+'</span>','milestone-caption',m.id,'Веха — '+m.title+status)
  return '<section class="milestone-group" data-milestone="'+esc(m.id)+'"><div class="milestone-heading">'+fold+header+'</div>'+
   (content&&!folded?'<div class="milestone-tasks">'+content+'</div>':'')+'</section>'
 }
@@ -122,7 +130,7 @@ function dateRows(items,state,links){
  }
  return blocks.map(b=>b.milestone?milestoneGroup(b.milestone,state,b.html):b.html).join('')
 }
-function listView(state,rows,day,links){
+function listView(state,rows,day,links,ui){
  const groups=new Map(),time=clockTime(state.settings),soon=today(state.settings,7)
  for(const t of ordered([...rows.tasks,...rows.milestones])){
   const date=dueDay(t.due)
@@ -130,17 +138,22 @@ function listView(state,rows,day,links){
   if(!groups.has(title))groups.set(title,[])
   groups.get(title).push(t)
  }
- return [...groups].map(([label,items])=>'<section class="panel day-group"><h2>'+label+badge(items.length)+'</h2>'+
-  dateRows(items,state,links)+'</section>').join('')
+ return [...groups].map(([label,items])=>{
+  const token='dates/'+label
+  const tone=label==='Просрочено'?'overdue':label==='Сегодня'?'today':''
+  return '<section class="panel day-group" data-tone="'+tone+'"><h2>'+
+   disclosure(ui,token,'группу «'+label+'»','day-toggle',label+badge(items.length))+'</h2>'+
+   (ui.collapsed?.has(token)?'':dateRows(items,state,links))+'</section>'
+ }).join('')
 }
 function treeView(state,ui,rows,links){
  const scope=ui.scope||'',archive=ui.filter==='archived'
  const showEmpty=['active','all','archived'].includes(ui.filter||'active')
  const seen=new Set(),panels=[]
- function branch(kind,key,heading,body,tools='',extra=''){
+ function branch(kind,key,name,heading,body,tools='',extra=''){
   const token=kind+'/'+key,folded=ui.collapsed?.has(token)
   return '<section class="branch '+kind+' '+extra+'"><div class="branch-head">'+
-    btn('fold',icon(folded?'ChevronRight':'ChevronDown',16)+heading,'folder-label',token,folded?'Развернуть — '+key:'')+
+    disclosure(ui,token,'— '+name,'folder-label',heading)+
     tools+'</div>'+(folded?'':'<div class="branch-body">'+body+'</div>')+'</section>'
  }
  const tasksAt=placement=>ordered(rows.tasks.filter(t=>placementOf(t)===placement))
@@ -154,9 +167,9 @@ function treeView(state,ui,rows,links){
    if(seen.has(t.id))return ''
    seen.add(t.id)
    const kids=children.get(t.id)||[],token='task/'+t.id,folded=ui.collapsed?.has(token)
-   const fold=kids.length?ib('fold',folded?'ChevronRight':'ChevronDown',(folded?'Развернуть':'Свернуть')+' подзадачи — '+t.title,token):''
+   const fold=kids.length?disclosure(ui,token,'подзадачи — '+t.title,'ib'):''
    const subtree=kids.map(k=>node(k,depth+1)).join('')
-   return '<div class="tree-line" style="--level:'+Math.min(depth,5)+'">'+fold+taskRow(t,state,false,depth?'child':'root')+'</div>'+(folded?'':subtree)
+   return '<div class="tree-line'+(depth?' nested':'')+'" style="--level:'+Math.min(depth,5)+'">'+fold+taskRow(t,state,false,depth?'child':'root')+'</div>'+(folded?'':subtree)
   }
   return tasks.filter(t=>!ids.has(t.parentId)).map(t=>node(t)).join('')+tasks.map(t=>node(t)).join('')
  }
@@ -174,7 +187,7 @@ function treeView(state,ui,rows,links){
   const heading=dot(p)+'<strong>'+esc(p.title)+'</strong>'+(helper?'<small>'+helper+'</small>':'')
   const tools=(p.archived?'':ib('addMilestone','Diamond','Добавить веху — '+p.title,p.id)+ib('addTask','Plus','Добавить задачу — '+p.title,'p:'+p.id))+ib('editProject','Pencil','Изменить проект — '+p.title,p.id)
   const detail=p.stage?'<div class="stage">'+esc(p.stage)+'</div>':''
-  return branch('project-tree',p.id,heading,detail+(body||'<p class="quiet">Нет записей по выбранному фильтру</p>'),tools)
+  return branch('project-tree',p.id,p.title,heading,detail+(body||'<p class="quiet">Нет записей по выбранному фильтру</p>'),tools)
  }
  const allProjects=[...state.projects].sort(byTitle)
  const groupProjects=a=>allProjects.filter(p=>(p.activityId||'')===a&&(!scope||scope==='a:'+a||scope==='p:'+p.id)).map(projectBody).join('')
@@ -183,12 +196,12 @@ function treeView(state,ui,rows,links){
   const body=groupProjects(a.id)+taskTree(tasksAt('a:'+a.id))
   if(!body&&(!showEmpty||!!a.archived!==archive))continue
   const tools=(a.archived?'':ib('addProject','FolderPlus','Добавить проект — '+a.title,a.id)+ib('addTask','Plus','Добавить задачу — '+a.title,'a:'+a.id))+ib('editActivity','Pencil','Изменить деятельность — '+a.title,a.id)
-  panels.push(branch('area',a.id,icon('Layers',19)+'<strong>'+esc(a.title)+'</strong>'+(a.archived?'<small>Архив</small>':''),body||'<p class="quiet">Нет записей по выбранному фильтру</p>',tools,'panel'))
+  panels.push(branch('area',a.id,a.title,icon('Layers')+'<strong>'+esc(a.title)+'</strong>'+(a.archived?'<small>Архив</small>':''),body||'<p class="quiet">Нет записей по выбранному фильтру</p>',tools,'panel'))
  }
  const projects=groupProjects('')
  if(projects)panels.push('<section class="panel free-projects">'+projects+'</section>')
  const free=taskTree(tasksAt(''))
- if(free)panels.push(branch('area','unbound/',icon('Inbox')+'<strong>Без привязки</strong>',free,'','panel'))
+ if(free)panels.push(branch('area','unbound/','Без привязки',icon('Inbox')+'<strong>Без привязки</strong>',free,'','panel'))
  // Keep records with broken references accessible for repair.
  const rest=rows.tasks.filter(t=>!seen.has(t.id)).map(t=>taskRow(t,state)).join('')+
   rows.milestones.filter(m=>!byId(state.projects,m.projectId)).map(m=>milestoneRow(m,state)).join('')
@@ -197,13 +210,14 @@ function treeView(state,ui,rows,links){
 }
 export function planning(state,ui){
  const day=today(state.settings),rows=planRows(state,ui,day),tree=ui.view==='tree'
- const mode=(key,label,symbol)=>btn('view',icon(symbol,16)+label,(ui.view||'dates')===key?'selected':'',key)
- const controls='<div class="plan-controls"><div class="switcher">'+mode('dates','По срокам','CalendarDays')+mode('tree','По деятельности','ListTree')+'</div>'+
+ const view=switcher('view',{dates:icon('CalendarDays','sm')+'По срокам',tree:icon('ListTree','sm')+'По деятельности'},ui.view||'dates','Группировка задач')
+ const controls='<div class="plan-controls">'+view+
   '<div class="filters"><select aria-label="Фильтр по статусу" id="filter">'+options({...filters,...statuses,archived:'Архив'},ui.filter||'active')+'</select>'+
   '<select aria-label="Деятельность или проект" id="scope">'+options(scopeOptions(state,'',true),ui.scope||'')+'</select></div></div>'
  const links=milestoneLinks(state,rows.tasks)
- const content=tree?treeView(state,ui,rows,links):listView(state,rows,day,links)
- const add=(act,text,symbol)=>btn(act,icon(symbol,16)+text,'textlink')
+ const content=tree?treeView(state,ui,rows,links):listView(state,rows,day,links,ui)
+ const add=(act,text,symbol)=>btn(act,icon(symbol,'sm')+text,'textlink')
  const emptyState='<section class="panel plan-empty">'+empty('Нет задач и вех по этому фильтру','CalendarCheck')+add('addTask','Новая задача','Plus')+'</section>'
- return '<div class="planner">'+controls+'<div class="plan-tools">'+add('addTask','Задача','Plus')+add('addProject','Проект','FolderPlus')+add('addActivity','Деятельность','Layers')+add('addMilestone','Веха','Diamond')+'</div>'+(content||emptyState)+'</div>'
+ const tools='<div class="plan-tools" role="group" aria-label="Создать">'+add('addTask','Задача','Plus')+add('addProject','Проект','FolderPlus')+add('addActivity','Деятельность','Layers')+add('addMilestone','Веха','Diamond')+'</div>'
+ return '<div class="planner">'+controls+tools+'<div class="plan-content">'+(content||emptyState)+'</div></div>'
 }

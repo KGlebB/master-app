@@ -15,7 +15,7 @@ export function calendarLinks(r={}){
   '<input type="hidden" name="taskId" value="'+esc(r.taskId)+'">'+
   '<input type="hidden" name="scope" value="'+esc(scope)+'">'+
   '<div class="picker-selected"></div>'+
-  '<div class="picker-search">'+icon('Search',17)+'<input type="text" role="combobox" autocomplete="off" '+
+  '<div class="picker-search">'+icon('Search','sm')+'<input type="text" role="combobox" autocomplete="off" '+
   'aria-label="'+label+'" aria-controls="cal-links" aria-autocomplete="list" aria-expanded="false" '+
   'placeholder="'+placeholder+'"></div>'+
   '<small role="status"></small><div id="cal-links" role="listbox" aria-label="'+label+'" hidden></div>'+
@@ -30,7 +30,7 @@ function caption(entry,day,time,scope=entry.parentTitle){
  const tone=done?'done':pastDue(record.due,day,time)?'late':dueDay(record.due)===day?'today':''
  const deadline=kind==='t'&&(record.due||done)?'<span class="cl-date '+tone+'">'+
   (tone==='late'?'<span>Просрочено</span>':'')+(done?'Завершена':esc(dueText(record.due,day)))+'</span>':''
- return '<span class="cl-icon cl-'+kind+'">'+icon(glyph,17)+'</span>'+
+ return '<span class="cl-icon cl-'+kind+'">'+icon(glyph,'sm')+'</span>'+
   '<span class="picker-text"><strong>'+esc(record.title)+'</strong><small>'+esc(meta)+'</small></span>'+deadline
 }
 
@@ -72,7 +72,7 @@ export function mountCalendarLinks(form,state){
   const summary=entry?caption(entry,today(state.settings),clockTime(state.settings),
    taskId.value?parent?.record.title:entry.parentTitle):'<span class="picker-text">Прежняя связь</span>'
   selected.innerHTML='<div class="picker-choice">'+summary+
-   '<button type="button" data-remove aria-label="Убрать связь" title="Убрать связь">'+icon('X',17)+'</button></div>'+
+   '<button type="button" data-remove aria-label="Убрать связь" title="Убрать связь">'+icon('X','sm')+'</button></div>'+
    (entry?.kind==='t'?'<button type="button" class="textlink" data-scope>'+
     (scopeOnly?'Отмена выбора проекта':scope.value?'Изменить проект':'Указать проект')+'</button>':'')
  }

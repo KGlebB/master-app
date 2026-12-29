@@ -1,0 +1,402 @@
+/* Shared layouts for work lists. The scroll owner stays with the application. */
+.planner,.plan-content,.agent-journal,.log.panel,.plan-content>.area,.plan-content>.free-projects{
+  min-width:0;overflow-wrap:anywhere
+}
+.planner,.plan-content{display:grid;grid-template-columns:minmax(0,1fr)}
+.planner{gap:var(--s12)}
+.plan-controls,.plan-tools,.agent-bar,.agent-heading,.agent-stats,.agent-roster{
+  display:flex;align-items:center;gap:var(--s12);flex-wrap:wrap
+}
+.plan-controls,.agent-bar{justify-content:space-between}
+.plan-controls .filters,.agent-bar .filters{margin:0;min-width:0;gap:var(--s8);flex-wrap:nowrap}
+.plan-controls .filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);flex:1 1 24em;max-width:34em}
+.plan-controls .filters select,.agent-bar .filters select{
+  font-size:var(--fs14);min-width:0;max-width:100%;width:100%;height:var(--h44);
+  padding-block:0;text-overflow:ellipsis;border-radius:var(--r12);border-color:var(--line);
+  background-color:var(--glass);transition:background-color .14s,border-color .14s
+}
+.plan-controls select:hover,.agent-bar select:hover{border-color:var(--blue);background-color:var(--surface)}
+.agent-bar .filters{margin-inline-start:auto}
+.agent-bar .filters .badge{margin:0}
+.plan-tools{gap:var(--s4);padding-block-end:var(--s4)}
+.plan-tools .textlink{
+  min-height:var(--compact);gap:var(--s8);padding-inline:var(--s12);
+  border-radius:var(--pill);font-size:var(--fs14);color:var(--muted)
+}
+.plan-tools .textlink:first-child{color:var(--blue)}
+.plan-tools .textlink:hover{color:var(--blue);background:var(--surface)}
+@media(min-width:1290px){
+  .planner{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--s16)}
+  .plan-content{grid-column:1/-1}
+  .plan-controls .filters{flex-basis:20em;max-width:none}
+  .plan-tools{padding:0}
+}
+.planner [data-act=fold][aria-expanded=false]>svg:first-child{transform:rotate(-90deg)}
+@media(prefers-reduced-motion:no-preference){
+  .plan-tools button,.task .ib,.task .deadline,.flag,.branch-head .ib,.assignment-head .ib,.assignment-foot .deadline{
+    transition:scale var(--spring),background-color .14s,color .14s
+  }
+  :is(.plan-tools button,.task .ib,.deadline,.flag,.branch-head .ib,.assignment-head .ib):enabled:active{scale:.92}
+  :is(.task,.assignment-head) .check{transition:transform var(--spring),background-color .14s,border-color .14s}
+  :is(.task,.assignment-head) .check:enabled:active{transform:scale(.78);transition-duration:.08s}
+  .planner .fold-motion>svg:first-child{animation:unfold-chevron var(--spring)}
+  .planner .fold-motion[aria-expanded=false]>svg:first-child{animation-name:fold-chevron}
+  .branch-head:has(.fold-motion)+.branch-body,.milestone-heading:has(.fold-motion)+.milestone-tasks,
+  .day-group h2:has(.fold-motion)+:is(.task,.milestone-group),.history-toggle.fold-motion+div{
+    animation:reveal-work var(--spring)
+  }
+}
+@keyframes unfold-chevron{from{transform:rotate(-90deg)}}
+@keyframes fold-chevron{from{transform:rotate(0)}}
+@keyframes reveal-work{from{opacity:.55;translate:0 calc(-1 * var(--s8))}}
+.plan-empty{display:grid;justify-items:center;padding:var(--s32)}
+.plan-empty .empty{min-height:var(--h56)}
+
+/* One reading surface. Dates mark the left edge of each group on wide screens. */
+.plan-content{
+  container-type:inline-size;background:var(--surface);border-radius:var(--r20);
+  padding-inline:var(--pad);box-shadow:var(--shadow)
+}
+.plan-content>.panel,.log.panel{
+  background:transparent;box-shadow:none;padding:0;border-radius:0;border:0
+}
+.plan-content>.panel{padding-block:var(--s8)}
+.plan-content>.panel+.panel,.project-tree+.project-tree,.branch-body>.tree-line+.tree-line,
+.day-group>:is(.task,.milestone-group)+:is(.milestone-group,.task),.unassigned-tasks{
+  border-top:1px solid var(--line)
+}
+.day-group h2{font-size:var(--fs16);margin:0}
+.day-toggle,.folder-label,.branch-head,.tree-line,.milestone-heading,.milestone-caption,.task-reference{
+  display:flex;gap:var(--s8);align-items:center;min-width:0
+}
+.day-toggle,.folder-label,.milestone-caption,.task-reference{
+  justify-content:flex-start;text-align:start;min-height:var(--h44);
+  overflow-wrap:anywhere;border-radius:var(--r8)
+}
+.day-toggle{font-size:inherit;letter-spacing:-.025em;font-weight:750;width:100%}
+.day-toggle .badge{margin:0;color:var(--muted);background:transparent;font-weight:600;min-width:0;padding:0}
+.day-group[data-tone="overdue"] .day-toggle{color:#af2d3f}
+.day-group[data-tone="today"] .day-toggle{color:var(--blue)}
+.day-toggle svg,.folder-label svg:first-child{color:var(--muted)}
+.day-toggle:hover,.folder-label:hover{color:var(--blue);background:var(--bg)}
+@container (min-width:860px){
+  .day-group{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,4fr);column-gap:var(--s24);align-items:start}
+  .day-group h2{grid-area:1/1;align-self:start;padding-top:var(--s8)}
+  .day-group>:not(h2){grid-column:2}
+  .day-group:has(.day-toggle[aria-expanded=false]) h2{padding-top:0}
+  .day-toggle{flex-wrap:wrap}
+}
+
+/* Use the same task controls in the planner, selections, search and agent cards. */
+.task,.assignment-head,.assignment-foot,.report,.numbers{
+  display:flex;align-items:center;gap:var(--s12);min-width:0
+}
+.task{min-height:var(--h56);padding-block:var(--s8)}
+.task .itemname,.assignment-head .itemname{
+  min-width:0;min-height:var(--compact);justify-content:center;gap:var(--s4);text-align:start
+}
+.itemname strong,.itemname small,.itemname small span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.itemname small{font-size:var(--fs12);gap:var(--s4) var(--s12);font-weight:500}
+.itemname small span{gap:var(--s4)}
+:is(.task,.assignment-head) .check{
+  --reach:calc((var(--compact) - var(--i20)) / 2);
+  width:var(--i20);height:var(--i20);margin:var(--reach);align-self:center
+}
+:is(.task,.assignment-head) .check::after,.tree-line>.ib+.task .check::after{
+  inset:calc(-1 * var(--reach) - 2px);border-radius:var(--r8)
+}
+.deadline{
+  min-width:0;padding:var(--s4) var(--s12);gap:var(--s8);font-size:var(--fs12);
+  border-radius:var(--r12);font-weight:650;font-variant-numeric:tabular-nums;
+  background:var(--light);color:#335081;letter-spacing:-.01em
+}
+button.deadline{
+  min-height:var(--compact);max-width:45%;white-space:normal;
+  overflow-wrap:anywhere;text-align:start
+}
+button.deadline::after,.flag::after{content:none}
+.deadline.undated,.deadline.finished{background:var(--bg);color:var(--muted)}
+.deadline.now{background:#fff0df;color:#924d0c}
+.deadline.soon{background:var(--light);color:#2453ae}
+.deadline.overdue{background:#ffebeb;color:#a9283b}
+button.deadline:not(.overdue){background:transparent;color:var(--muted)}
+button.deadline.now{color:var(--blue)}
+button.deadline:hover{background:var(--light);color:var(--blue)}
+button.deadline.overdue:hover{background:#ffdede;color:#9b1e2d}
+.milestone{color:#6444b7}
+.milestone .diamond{color:inherit;border-radius:var(--r8)}
+.milestone.achieved,.achieved .diamond{color:#11735a}
+.milestone .itemname small{color:#69548a}
+.milestone-group,.milestone-heading,.milestone-caption span,.task-reference span,.branch-body{min-width:0}
+.milestone-heading .milestone{flex:1}
+.milestone-fold.ib,.milestone-caption{color:#6444b7}
+.milestone-fold.ib:hover,.milestone .diamond:hover{background:#f4f0ff}
+.milestone-caption,.task-reference{font-size:var(--fs14);width:100%;padding-block:var(--s8)}
+.task-reference{color:var(--muted)}
+.milestone-tasks{
+  border-left:2px solid #dfd7fc;margin:0 0 var(--s8) var(--s16);
+  padding-inline-start:var(--s16)
+}
+.unassigned-tasks h3,.quiet,.branch .stage{
+  font-size:var(--fs12);font-weight:600;letter-spacing:0;color:var(--muted);padding-block:var(--s8)
+}
+.folder-label{flex:1;font-size:var(--fs16);gap:var(--s8)}
+.folder-label svg,.tree-line>.ib{color:var(--blue)}
+.folder-label strong{min-width:0;letter-spacing:-.025em;font-weight:700}
+.folder-label small{font-size:var(--fs12);font-variant-numeric:tabular-nums;flex:none}
+.project-tree{padding-block:var(--s8)}
+.area>.branch-body{padding-inline-start:var(--s24)}
+.project-tree .folder-label{font-size:var(--fs14)}
+.project-tree .stage{padding-inline-start:var(--s24);padding-block-start:0}
+.tree-line{padding-inline-start:calc(var(--level) * var(--s16));gap:var(--s4)}
+.tree-line>.task{flex:1}
+.tree-line.nested::before{
+  content:"";flex:none;width:var(--s12);height:var(--s16);border:solid var(--line);
+  border-width:0 0 2px 2px;border-bottom-left-radius:var(--r8);align-self:flex-start;margin-top:var(--s16)
+}
+
+/* Task dialogs */
+.checklist,.sublist{border-radius:var(--r12);padding:var(--s12);min-width:0}
+.checklist{background:var(--bg)}
+.checklist>div,.checklist fieldset>div{max-height:min(40dvh,15rem);overflow:auto;margin-top:var(--s8)}
+.relation span{min-width:0;overflow-wrap:anywhere}
+.sublist{border:1px solid var(--line)}
+.sublist .notice{font-size:var(--fs14);justify-content:flex-start}
+.advisory{font-size:var(--fs14);padding:var(--s12);border-radius:var(--r12);background:#fff1dc;color:#833d05}
+.busy .confirmation button{opacity:1;cursor:pointer}
+.confirmation{max-width:28rem}
+.confirmation p{color:var(--ink)}
+
+/* Agent overview, work reports and timeline */
+.agent-roster,.agent-heading,.agent-bar{margin-bottom:var(--gap)}
+.agent-heading{gap:var(--s16)}
+.agent-heading h2,.agent-stats span{display:flex;align-items:center;gap:var(--s8)}
+.agent-heading h2{font-size:var(--fs20);letter-spacing:-.025em}
+.agent-heading h2 svg,.agent-roster .current{color:var(--blue)}
+.agent-stats{gap:var(--s8) var(--s16);font-size:var(--fs14);color:var(--muted)}
+.agent-stats b{font-variant-numeric:tabular-nums;color:var(--ink);font-size:var(--fs16)}
+.agent-heading .textlink{margin-inline-start:auto;min-height:var(--compact);font-weight:600;color:var(--muted)}
+.agent-heading .textlink:hover{color:var(--blue)}
+.log .exchange,.agent-journal{
+  background:var(--surface);border-radius:var(--r20);box-shadow:var(--shadow);
+  padding:var(--s12) var(--pad)
+}
+.log .exchange{margin:0 0 var(--s16)}
+.log .proposal button{min-height:var(--compact)}
+.log>.notice{margin-bottom:var(--s12)}
+.log .agent-bar .outline{color:var(--blue)}
+.assignments{
+  display:grid;gap:var(--gap);
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr))
+}
+.assignment{
+  display:flex;flex-direction:column;gap:var(--s12);padding:var(--s16) var(--pad) var(--s8);
+  min-width:0;overflow-wrap:anywhere;background:var(--surface);
+  box-shadow:var(--shadow);border-radius:var(--r20);container-type:inline-size;
+  --report-color:#6553c6
+}
+.assignment.completed{--report-color:#147f66}
+.assignment-head{gap:var(--s8)}
+.assignment-head .itemname strong{font-size:var(--fs16);line-height:1.4}
+.assignment-head .tag{
+  display:inline-flex;background:var(--bg);padding:var(--s4) var(--s8);
+  font-size:var(--fs12);font-weight:650;border-radius:var(--pill)
+}
+.tag.s-doing{background:var(--light);color:#244fab}
+.tag.s-waiting{background:#ffefdf;color:#864c0b}
+.tag.s-done{background:#e2f7ee;color:#117154}
+.assignment-body{display:grid;grid-template-columns:minmax(0,1fr);align-content:space-between;flex:1;gap:var(--s12)}
+.last-report p{color:var(--ink);font-size:var(--fs14);line-height:1.55;margin-bottom:var(--s4)}
+.assignment-body small,.assignment-foot small,.report-detail small{font-size:var(--fs12)}
+.report{
+  gap:var(--s16);padding:var(--s12) var(--s16);border-radius:var(--r12);
+  background:color-mix(in srgb,var(--report-color,var(--blue)) 6%,var(--surface));
+  width:100%;color:var(--ink);font-variant-numeric:tabular-nums
+}
+.meter{display:grid;flex:none;width:var(--h56);height:var(--h56);position:relative;place-items:center}
+.meter svg{width:100%;height:100%;position:absolute;transform:rotate(-90deg)}
+.meter b{font-size:var(--fs14);letter-spacing:-.04em;font-weight:750}
+.meter circle{stroke:var(--line);fill:none;stroke-width:6}
+.meter circle+circle{stroke:var(--report-color,var(--blue));stroke-linecap:round}
+.numbers{gap:var(--s16);flex:1;justify-content:space-around}
+.numbers>span{display:grid;gap:var(--s4);min-width:0}
+.numbers b{font-size:var(--fs14);letter-spacing:-.025em;font-weight:700}
+.numbers small{font-size:var(--fs12);color:var(--muted)}
+.assignment-foot{flex-wrap:wrap;gap:var(--s8);justify-content:space-between}
+.assignment-foot small{flex:1 1 9em}
+.assignment-foot small span{display:inline-block;max-width:100%}
+.assignment-foot button.deadline:not(.overdue){padding-inline:var(--s4);gap:var(--s4)}
+.assignment-foot .textlink{font-size:var(--fs14);min-height:var(--compact)}
+.report-detail{display:grid;gap:var(--s8);justify-items:start}
+.report-detail p{color:var(--ink)}
+#found .assignment{margin-block:var(--s12)}
+@container(max-width:430px){
+  .assignment-head{
+    display:grid;grid-template-columns:var(--compact) minmax(0,1fr) var(--compact);
+    gap:var(--s4) var(--s8)
+  }
+  .assignment-head .itemname{grid-area:1/2}
+  .assignment-head .tag{grid-area:2/2;justify-self:start}
+  .assignment-head .ib{grid-area:1/3}
+  .assignment-foot .deadline{max-width:calc(100% - var(--compact) - var(--s16))}
+}
+@container(max-width:360px){
+  .assignment .report{gap:var(--s8);padding:var(--s12)}
+  .assignment .numbers{gap:var(--s8)}
+  .assignment-foot{gap:var(--s4)}
+  .assignment-foot small span{display:block}
+}
+@container(max-width:280px){
+  .assignment-foot:has(.deadline.overdue) small{flex-basis:100%}
+}
+@container(max-width:260px){
+  .assignment .numbers{display:grid;gap:var(--s8)}
+  .assignment .numbers>span{gap:0}
+}
+
+/* Status, backups and telemetry share the same rhythm as the lists. */
+.tabs.service-tabs{max-width:100%;width:fit-content;margin-bottom:var(--gap)}
+.service-tabs+.grid.service{margin-top:0}
+.grid.service{align-items:stretch;gap:var(--gap)}
+.service .panel{display:flex;flex-direction:column;align-items:stretch;gap:var(--s12)}
+.service[aria-labelledby=service-overview]{
+  gap:0;background:var(--surface);border-radius:var(--r20);box-shadow:var(--shadow)
+}
+.service[aria-labelledby=service-overview] .panel{
+  background:transparent;padding:var(--pad);box-shadow:none;border:0;border-radius:0
+}
+.service[aria-labelledby=service-overview] .panel+.panel{border-top:1px solid var(--line)}
+@media(min-width:811px){
+  .service[aria-labelledby=service-overview]:not(.no-worker) .panel+.panel{
+    border-top:0;border-inline-start:1px solid var(--line)
+  }
+  .service[aria-labelledby=service-backups] .panel:first-of-type{grid-row:2/span 2}
+  /* A disconnected worker has one short status message, so keep it below the storage details. */
+  .service.no-worker{grid-template-columns:minmax(0,1fr)}
+  .service.no-worker .panel:first-child{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr))
+  }
+  .service.no-worker .panel>:not(.kv){grid-column:1/-1}
+  .service.no-worker .panel .kv{
+    flex-direction:column;align-items:flex-start;gap:var(--s4);border:0
+  }
+}
+.service .panel .title,.service .panel p,.service .panel .actions{margin:0}
+.service .title svg,.rental-page .title svg{color:var(--blue)}
+.service .panel .actions,.service .panel>button:not(.backupline,.more){margin-top:auto;align-self:flex-start}
+.service .panel .actions{gap:var(--s8);padding-top:var(--s8)}
+.service .panel .kv{padding:var(--s8) 0;gap:var(--s12);font-size:var(--fs14)}
+.service .kv b,.rental-panel dd{font-variant-numeric:tabular-nums}
+.service .backupline{
+  padding:var(--s8);min-height:var(--h44);color:var(--ink);
+  border-radius:var(--r8);justify-content:flex-start
+}
+.service .backupline svg{color:var(--blue)}
+.service .backupline svg:last-child{margin-left:auto}
+.service .textlink,.service .more,.plan-empty .textlink,.agent-journal .more{min-height:var(--compact)}
+.service .backup-controls{gap:var(--s12)}
+.rental-page .rental-metrics,.rental-page .load-cards{
+  gap:var(--s12);margin:var(--s16) 0
+}
+.rental-page .rental-metrics .rental-amount{padding:var(--s16);border-radius:var(--r12);gap:var(--s8)}
+.rental-page .rental-metrics .rental-amount:not(.urgent){background:var(--bg);color:var(--muted)}
+.rental-page .rental-metrics b{font-size:var(--fs24);letter-spacing:-.035em}
+.rental-panel dl{font-variant-numeric:tabular-nums}
+.rental-page .load-panel .load-card{
+  padding:var(--s16);border-radius:var(--r12);gap:var(--s8);
+  background:color-mix(in srgb,var(--resource) 5%,var(--surface))
+}
+.rental-page .load-card .load-meter,.rental-page .load-details{margin:0}
+.load-card .load-trend{margin:var(--s8) 0 0}
+.load-card .load-trend i{
+  min-height:0;border-radius:0;box-shadow:inset 0 2px var(--resource);
+  background:linear-gradient(to top,color-mix(in srgb,var(--resource) 12%,transparent),var(--resource))
+}
+.load-card .load-details{color:var(--muted)}
+.load-card .load-heading b{font-size:var(--fs20)}
+.rental-page.rental-empty-state>.panel:first-child{
+  display:grid;justify-items:center;align-content:center;text-align:center;
+  padding:var(--s32) var(--pad);gap:var(--s16)
+}
+.rental-page.rental-empty-state .panel:first-child :is(.title,p){margin:0}
+.rental-empty-state .title h2{flex-direction:column;gap:var(--s12)}
+.rental-empty-state .title svg{
+  box-sizing:content-box;width:var(--i24);height:var(--i24);padding:var(--s16);
+  background:var(--light);border-radius:50%
+}
+.rental-empty-state .panel .primary{max-width:100%;white-space:normal;min-height:var(--h44);height:auto}
+
+/* The touch layout keeps deadlines in a separate row, including in nested projects. */
+@media(max-width:760px){
+  .planner,.plan-controls,.agent-heading{gap:var(--s8)}
+  .plan-controls .filters,.plan-controls .switcher,.agent-bar .tabs{width:100%;max-width:none}
+  .plan-controls .switcher>button,.agent-bar .tabs>button{flex:1 0 auto;gap:var(--s4)}
+  .plan-tools{justify-content:space-between}
+  .plan-tools .textlink{gap:var(--s4);padding-inline:var(--s8)}
+  .area>.branch-body{padding-inline-start:0}
+  .tree-line{padding-inline-start:calc(var(--level) * var(--s4))}
+  .tree-line.nested::before{width:var(--s8);margin-top:var(--s24)}
+  .tree-line>.ib,.milestone-fold.ib{align-self:start;margin-top:var(--s4)}
+  .milestone-tasks{margin-inline-start:var(--s4);padding-inline-start:var(--s8)}
+  .task{
+    display:grid;grid-template-columns:var(--compact) minmax(0,1fr) var(--compact);
+    gap:0 var(--s4);padding-block:var(--s4)
+  }
+  .task .itemname{grid-area:1/2}
+  .task .itemname strong{font-size:var(--fs14)}
+  .task .itemname small{font-size:var(--fs12);gap:var(--s4) var(--s8)}
+  .task .check,.task .diamond{grid-area:1/1;align-self:start}
+  .task .ib:not(.diamond){grid-area:1/3;align-self:start}
+  .task button.deadline{
+    grid-area:2/2;max-width:100%;justify-self:start;font-size:var(--fs12);padding-inline:0;gap:var(--s4)
+  }
+  .task button.deadline.overdue{background:transparent;color:#a9283b}
+  .task button.deadline:hover{background:var(--light)}
+  .task button.deadline.overdue:hover{background:#ffebeb}
+  .task.milestone button.deadline{grid-column-end:-1}
+  .task .flag{grid-area:2/3;justify-self:end}
+  .agent-stats{order:1;flex-basis:100%;justify-content:space-between}
+  .assignment{gap:var(--s8);padding-block:var(--s12) var(--s8)}
+  .agent-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s8)}
+  .agent-bar .tabs{grid-column:1/-1}
+  .agent-bar .filters,.agent-bar .outline{width:100%;margin:0}
+  .agent-bar .outline{gap:var(--s4);padding-inline:var(--s8)}
+  .agent-bar .tabs+.outline{grid-column:1/-1}
+  .tabs.segments.service-tabs{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .tabs.segments.service-tabs>button{gap:var(--s4);padding-inline:0}
+  .service .panel .actions{width:100%}
+  .rental-page .rental-metrics b{font-size:var(--fs20)}
+  .rental-page .rental-metrics .rental-amount,.rental-page .load-panel .load-card{padding:var(--s12)}
+}
+@media(max-width:530px){
+  .branch-head{gap:0}
+  .folder-label{
+    display:grid;grid-template-columns:var(--i16) auto minmax(0,1fr);
+    gap:0 var(--s4);align-content:center
+  }
+  .folder-label small{grid-column:3}
+  .milestone-heading{gap:0}
+  .plan-tools .textlink{padding-inline:var(--s4);font-size:var(--fs12);min-width:var(--h44)}
+  .plan-controls .filters{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+  .plan-controls .switcher>button{padding-inline:var(--s8)}
+  .agent-stats{font-size:var(--fs12);column-gap:var(--s8)}
+  .agent-stats span{gap:var(--s4)}
+  .agent-bar .outline,.plan-controls .filters select,.agent-bar .filters select{font-size:var(--fs12)}
+  .plan-controls .filters select,.agent-bar .filters select{padding-inline:var(--s8)}
+  .service .panel>button,.service .panel .actions button,.backup-controls>button{width:100%;min-height:var(--h44)}
+  .service .panel .kv{font-size:var(--fs12)}
+  .rental-page .rental-metrics b{font-size:var(--fs16)}
+}
+@media(max-width:360px){
+  .plan-tools .textlink:not(:first-child) svg{display:none}
+  .area>.branch-head .folder-label svg:nth-child(2){display:none}
+  .area>.branch-head .folder-label strong,.area>.branch-head .folder-label small{grid-column:2/-1}
+}
+@media(max-width:375px){
+  .plan-controls .switcher>button,.tabs.segments.service-tabs>button{font-size:var(--fs12)}
+  .tree-line.nested::before{display:none}
+  .report-detail .report .numbers{display:grid;gap:var(--s8)}
+}
+@media(max-width:390px){
+  .head-actions .primary[data-act=addEvent]{flex:1.8}
+}

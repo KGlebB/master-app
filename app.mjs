@@ -23,12 +23,16 @@ import {resourceMaxAge} from './resources.mjs'
 import {beforeCalendarRender,afterCalendarRender,calendarNavigate,updateCalendarClocks} from './calendar.mjs'
 import {noteController} from './note-controller.mjs'
 import {financeController} from './finance.mjs'
+import {readPins} from './navigation.mjs'
+import {appShell} from './shell.mjs'
 import {calendarController} from './calendar-controller.mjs'
-import {fieldName,esc,icon,btn,ib,link,statuses,assignmentStatuses,priorities,agents,owners,sections,options,dateTime,empty,taskRow,events,eventTitle,attention,isDotConflict,dashboard,today,dot} from './views.mjs'
+import {field,selectField as select,fieldName,esc,icon,btn,ib,link,statuses,assignmentStatuses,priorities,agents,owners,sections,options,dateTime,empty,taskRow,events,eventTitle,attention,isDotConflict,dashboard,today,dot} from './views.mjs'
 
 const $=sel=>document.querySelector(sel),app=$('#app'),modal=$('#modal')
 const ui={page:'home',filter:'active',scope:'',view:getView(),collapsed:new Set(),agent:'dot',log:'assignments',agentFilter:'all',limit:60,live:false,read:null,write:null,failed:'',health:null,backups:null,backupLimit:5}
 const quickLoginKey='masterapp.quick-login.v1'
+ui.pins=readPins()
+const shell=appShell(app,ui,toast)
 const dotReadKey='masterapp.dot.completions.v1'
 try{ui.quickLogin=localStorage.getItem(quickLoginKey)==='yes'}catch{}
 let adapter,db,toastTimer,busy=false,formAction
@@ -37,22 +41,26 @@ const task=v=>db.state.tasks.find(t=>t.id===v)
 const project=v=>db.state.projects.find(p=>p.id===v)
 function render(options){
  if(!db)return
- if(ui.page==='finance'&&!ui.recovery&&$('#finance'))return
+ const keepFinance=ui.page==='finance'&&!ui.recovery&&!!$('#finance')
+ const changing=app.dataset.page!==ui.page
  const position=beforeCalendarRender(app)
  const query=document.activeElement?.id==='note-query'?document.activeElement:null
- const preserve=app.dataset.page===ui.page&&(ui.homeSelection||['home','service','rental'].includes(ui.page))
+ const preserve=!changing&&!keepFinance
  const active=preserve&&app.contains(document.activeElement)?document.activeElement:null
  const top=window.scrollY
  app.dataset.page=ui.page
- app.innerHTML=dashboard(db.state,ui)
- finance.mount($('#finance'),adapter,ui.live)
+ shell.render(dashboard(db.state,ui),changing,keepFinance)
+ if(!keepFinance)finance.mount($('#finance'),adapter,ui.live)
  afterCalendarRender(app,position,options?.revealCalendarId)
+ shell.anchor()
  if(query&&$('#note-query')&&!notebook.open&&!modal.open){
   $('#note-query').focus({preventScroll:true})
   $('#note-query').setSelectionRange(query.selectionStart,query.selectionEnd)
  }
  if(preserve){
-  if(active?.dataset.act&&!modal.open){
+  if(active&&!active.isConnected&&active.id&&!modal.open){
+   document.getElementById(active.id)?.focus({preventScroll:true})
+  }else if(active?.dataset.act&&!active.isConnected&&!modal.open){
    const scope=app.querySelector(active.closest('article')?'article':active.closest('aside')?'aside':'header')
    const matches=scope?[...scope.querySelectorAll('button[data-act]')].filter(b=>
     b.dataset.act===active.dataset.act&&b.dataset.value===active.dataset.value):[]
@@ -188,17 +196,15 @@ function setView(value){
  try{localStorage.setItem('masterapp.plan.view',value)}catch{}
 }
 
-const field=(name,label,value='',type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>'
-const select=(name,label,values,value)=>'<label>'+label+'<select name="'+name+'">'+options(values,value)+'</select></label>'
 const moreFields=t=>'<label>Описание<textarea rows="2" name="notes" maxlength="8000">'+esc(t.notes)+'</textarea></label>'+field('url','Ссылка на результат',t.url,'url','placeholder="https://"')
 const group=(...controls)=>'<div class="pair">'+controls.join('')+'</div>'
 const labels=records=>Object.fromEntries([['','Без привязки'],...records.map(p=>[p.id,p.title])])
-const archive=(t,kind)=>t.id?btn('archive',icon(t.archived?'ArchiveRestore':'Archive',16)+(t.archived?'Вернуть':'В архив'),'textlink',kind+'/'+t.id):''
+const archive=(t,kind)=>t.id?btn('archive',icon(t.archived?'ArchiveRestore':'Archive','sm')+(t.archived?'Вернуть':'В архив'),'textlink',kind+'/'+t.id):''
 const rowsFor=kind=>({task:db.state.tasks,project:db.state.projects,activity:db.state.activities,milestone:db.state.milestones,report:db.state.reports})[kind]||[]
 const record=(kind,key)=>rowsFor(kind).find(r=>r.id===key)
 const notesField=r=>'<label>Описание<textarea name="notes" rows="2" maxlength="8000">'+esc(r.notes)+'</textarea></label>'
 const optional=(list,selected)=>labels(list.filter(r=>!r.archived||r.id===selected))
-const taskLink=t=>btn('editTask',icon(t.status==='done'?'CircleCheck':'Circle',15)+esc(t.title)+(t.archived?' · Архив':''),'notice',t.id)
+const taskLink=t=>btn('editTask',icon(t.status==='done'?'CircleCheck':'Circle','sm')+esc(t.title)+(t.archived?' · Архив':''),'notice',t.id)
 const selectedScope=()=>ui.page==='plan'&&!ui.homeSelection&&ui.scope!=='none'?ui.scope||'':''
 const checks=(name,list,selected=[])=>list.map(t=>'<label class="relation"><input name="'+name+'" type="checkbox" value="'+esc(t.id)+'" '+(selected.includes(t.id)?'checked':'')+'><span>'+esc(t.title)+(t.archived?' · Архив':'')+'</span></label>').join('')
 function relationships(t,key,placement,parentId){
@@ -207,8 +213,8 @@ function relationships(t,key,placement,parentId){
  const members=db.state.milestones.filter(m=>m.taskIds.includes(key))
  return select('placement','Деятельность или проект',scopeOptions(db.state,placement),placement)+
   taskPickers(db.state,t,key,parentId)+
-  (t.id?'<div class="sublist"><div class="title"><b>Подзадачи · '+children.length+'</b>'+btn('addChild',icon('Plus',15)+'Подзадача','textlink',key)+'</div>'+
-   children.map(taskLink).join('')+members.map(m=>btn('editMilestone',icon('Diamond',15)+esc(m.title),'notice',m.id)).join('')+'</div>':'')
+  (t.id?'<div class="sublist"><div class="title"><b>Подзадачи · '+children.length+'</b>'+btn('addChild',icon('Plus','sm')+'Подзадача','textlink',key)+'</div>'+
+   children.map(taskLink).join('')+members.map(m=>btn('editMilestone',icon('Diamond','sm')+esc(m.title),'notice',m.id)).join('')+'</div>':'')
 }
 function editTask(t={},preset='me',scope=selectedScope(),parentId=''){
  const key=t.id||id(),owner=t.owner||preset,agent=agents[owner]
@@ -219,11 +225,11 @@ function editTask(t={},preset='me',scope=selectedScope(),parentId=''){
   (agent&&t.id?assignmentReasons(t,db.state,ui):'')+
   (agent?(t.id?'<div class="report-detail"><small>Добавлено '+dateTime(t.createdAt)+' · '+esc(agent.name)+'</small>'+
     reportInfo(r,t.status==='done')+(r?'<p class="notes">'+esc(r.title)+'</p><small>Отчёт · '+dateTime(r.at)+'</small>':'<p>Пока нет отчёта</p>')+
-    btn('addReport',icon('Plus',15)+'Добавить отчёт','textlink',key)+'</div>':'<p>Передайте поручение в диалоге с '+esc(agent.name)+'. Здесь ведётся учёт работы.</p>'):'')+
+    btn('addReport',icon('Plus','sm')+'Добавить отчёт','textlink',key)+'</div>':'<p>Передайте поручение в диалоге с '+esc(agent.name)+'. Здесь ведётся учёт работы.</p>'):'')+
   '<div class="task-schedule">'+select('status','Статус',agent?assignmentStatuses:statuses,t.status)+
   dateFields(t,agent?'Срок (необязательно)':'Срок',db.state.settings)+'</div>'+priorityControl(t.priority)+
   (agent?'':relationships(t,key,placement,t.id?t.parentId:parentId))+
-  moreFields(t)+(t.id?'<div class="boxid">ID '+esc(t.id)+' '+link(t.url)+'</div>'+btn('history',icon('History',16)+'История','textlink',t.id):''),
+  moreFields(t)+(t.id?'<div class="boxid">ID '+esc(t.id)+' '+link(t.url)+'</div>'+btn('history',icon('History','sm')+'История','textlink',t.id):''),
   saveForm('task',key,t.id?t:undefined,(d,a)=>({...taskPatch(d,t),...(!t.id?{owner}:{}),...(agent?{}:{afterIds:a.getAll('afterIds').sort()})})),
   t.id?'Сохранить':agent?'Создать поручение':parentId?'Создать подзадачу':'Создать задачу',archive(t,'task'))
  if(dotNotice(t)&&t.status==='done'){
@@ -241,7 +247,7 @@ function editProject(p={},area=''){
  show(p.id?'Изменить проект':'Новый проект',field('title','Название',p.title,'text','required maxlength="250"')+
  select('activityId','Деятельность',optional(db.state.activities,activityId),activityId)+
  field('stage','Текущий этап',p.stage,'text','maxlength="150"')+moreFields(p)+link(p.url)+
- (p.id?btn('project',icon('FolderOpen',16)+'Открыть задачи проекта','textlink',p.id):''),
+ (p.id?btn('project',icon('FolderOpen','sm')+'Открыть задачи проекта','textlink',p.id):''),
  saveForm('project',p.id||id(),p.id?p:undefined),p.id?'Сохранить':'Создать проект',archive(p,'project'))
 }
 function editActivity(a={}){
@@ -318,14 +324,37 @@ function openEvent(e){
  (p?btn('project',icon('Folder')+esc(p.title),'notice',p.id):''))
 }
 function search(){
- show('Поиск по всем разделам','<input aria-label="Запрос" type="search" placeholder="Задачи, проекты, вехи, деятельность, поручения"><div id="found"></div>')
- const input=modal.querySelector('input')
- input.oninput=()=>{
+ show('Поиск по всем разделам','<label class="global-query">'+icon('Search')+
+  '<input aria-label="Запрос" type="search" autocomplete="off" placeholder="Найти…"></label>'+
+  '<div id="found" aria-live="polite"></div>')
+ const input=modal.querySelector('input'),found=$('#found')
+ const destinations=Object.entries(sections)
+ function update(){
   const q=input.value.trim().toLocaleLowerCase()
-  const match=item=>(item.title+' '+item.notes).toLocaleLowerCase().includes(q)
-  const results=[...db.state.tasks.filter(match).map(t=>taskRow(t,db.state,true)),...db.state.activities.filter(match).map(a=>btn('editActivity',icon('Layers')+esc(a.title),'notice',a.id)),...db.state.milestones.filter(match).map(m=>btn('editMilestone',icon('Diamond')+esc(m.title),'notice',m.id)),...db.state.projects.filter(match).map(p=>btn('project',dot(p)+esc(p.title),'notice',p.id))]
-  $('#found').innerHTML=q?(results.slice(0,25).join('')+db.state.events.filter(e=>['event','report'].includes(e.kind)&&match(e)).slice(0,15).map(e=>events([e],db.state)).join('')||empty('Нет совпадений','Search')):''
+  const links=destinations.filter(([, [name]])=>name.toLocaleLowerCase().includes(q))
+   .map(([key,[name,glyph]])=>btn('go',icon(glyph)+esc(name),'jump-section',key))
+  const shortcuts=links.length?'<nav class="jump-list" aria-label="Переход к разделу">'+links.join('')+'</nav>':''
+  if(!q){found.innerHTML=shortcuts;return}
+  const match=item=>(item.title+' '+(item.notes||'')).toLocaleLowerCase().includes(q)
+  const results=[...db.state.tasks.filter(match).slice(0,25).map(t=>taskRow(t,db.state,true)),
+   ...db.state.activities.filter(match).map(a=>btn('editActivity',icon('Layers')+esc(a.title),'notice',a.id)),
+   ...db.state.milestones.filter(match).map(m=>btn('editMilestone',icon('Diamond')+esc(m.title),'notice',m.id)),
+   ...db.state.projects.filter(match).map(p=>btn('project',dot(p)+esc(p.title),'notice',p.id))]
+  const journal=db.state.events.filter(e=>['event','report'].includes(e.kind)&&match(e)).slice(0,15)
+  found.innerHTML=shortcuts+results.slice(0,25).join('')+(journal.length?events(journal,db.state):'')||empty('Нет совпадений','Search')
+  found.scrollTop=0
  }
+ input.oninput=update
+ // Step between destinations only. Secondary actions remain accessible with Tab.
+ input.form.onkeydown=e=>{
+  if(e.isComposing||!['ArrowDown','ArrowUp'].includes(e.key))return
+  const choices=[input,...found.querySelectorAll('button:is(.jump-section,.itemname,.notice,.event)')]
+  const i=choices.indexOf(e.target)
+  if(i<0||choices.length===1)return
+  e.preventDefault()
+  choices[(i+choices.length+(e.key==='ArrowDown'?1:-1))%choices.length].focus()
+ }
+ update()
 }
 function login(){
  show('Подключить Яндекс Диск','<p>Данные будут храниться в личной папке приложения. Демонстрационные записи останутся в этой вкладке.</p>'+
@@ -352,13 +381,13 @@ function receipt({id,receipt}){
 }
 function welcome(error=''){
  document.title='Мастер-апп · Вход'
- app.innerHTML='<div class="welcome"><section><div class="vista"></div><div class="signin">'+
- '<div class="brand"><img src="./mark.svg" width="40" height="40" alt="">Мастер-апп</div>'+
- '<h1>Личное пространство</h1><p>Войдите, чтобы открыть проекты, агентов и личные задачи на любом устройстве.</p>'+
+ app.innerHTML='<div class="welcome"><div class="vista" aria-hidden="true"></div><section class="glass"><div class="signin">'+
+ '<div class="brand"><img src="./mark.svg" alt="">Мастер-апп</div>'+
+ '<h1>Личное пространство</h1><p>Задачи, расписание и заметки на всех ваших устройствах.</p>'+
  (error?'<p role="alert" class="late">'+esc(error)+'</p>':'')+
  btn('signin','<span class="ya" aria-hidden="true">Я</span>Войти через Яндекс ID','primary')+
- btn('demo','Открыть демоверсию'+icon('ArrowRight',16),'textlink')+
- '<small>'+icon('LockKeyhole',15)+'Доступ только к папке MasterApp на Яндекс Диске</small></div></section></div>'
+ btn('demo','Открыть демоверсию'+icon('ArrowRight','sm'),'textlink glass')+
+ '<small>'+icon('LockKeyhole','sm')+'Доступ только к папке MasterApp на Яндекс Диске</small></div></section></div>'
 }
 function confirmProbe(){
  show('Проверка синхронизации','<p>В отдельной папке checks на Диске будут созданы тестовые задачи, проект, деятельность, веха и отчёт агента. Два клиента этой вкладки проверят срок, завершение, резервную копию и восстановление.</p><p>Тестовые файлы останутся в папке проверки. Рабочие записи сохранятся без изменений.</p>',
@@ -468,13 +497,14 @@ async function sync(){
 function go(page,tab='overview',selection=null){
  notebook.leave()
  modal.close()
- document.body.classList.remove('menu')
+ shell.reset()
  ui.page=page
  ui.homeSelection=selection
  if(page==='service')ui.serviceTab=tab
  document.title=sections[page][0]+' · Мастер-апп'
  render()
  window.scrollTo(0,0)
+ shell.reveal()
  if(page==='notes')notebook.enter()
  else if(page==='service')serviceInfo().catch(failure)
  else if(showsResources())updateHealth(page==='rental').catch(failure)
@@ -523,7 +553,7 @@ function conflict(v){
  async d=>{await db.resolve(c.id,c.values[d.choice]);saved()})
 }
 function create(){
- const choice=(action,label,symbol,value='')=>btn(action,icon(symbol,20)+label+icon('ChevronRight',16),'notice',value)
+ const choice=(action,label,symbol,value='')=>btn(action,icon(symbol)+label+icon('ChevronRight','sm'),'notice',value)
  show('Создать','<div class="create-menu">'+choice('addTask','Личная задача','SquareCheckBig')+choice('addProject','Проект','FolderOpen')+
   choice('addActivity','Деятельность','Layers')+choice('addMilestone','Веха','Diamond')+
   (ui.page==='plan'?'':choice('addAssignment','Поручение для '+agents[ui.agent].name,'Bot',ui.agent)+choice('addEvent','Запись журнала','History'))+'</div>')
@@ -534,9 +564,9 @@ function agentHelp(){
   '<li>Для каждого изменения dot сохраняет файл в <b>inbox</b>. При открытии и обновлении сайт проверяет файлы и вносит поручения, отчёты и результаты в журнал.</li>'+
   '<li>В отчёте dot указывает текущий этап, готовность, активное время и прогноз до результата.</li><li>Личные задачи появятся только после вашего подтверждения в «Агентах».</li></ol>'+
   '<details class="prompt"><summary>Инструкция для чата с dot</summary><p class="notes">'+esc(dotGuide)+'</p></details>'+
-  btn('copyGuide',icon('Copy',16)+'Скопировать инструкцию','outline')+'<span role="status" id="copyResult"></span>'+
+  btn('copyGuide',icon('Copy','sm')+'Скопировать инструкцию','outline')+'<span role="status" id="copyResult"></span>'+
   '<details><summary>Формат файлов и примеры</summary><p class="notes">'+esc(dotReadme.slice(dotReadme.indexOf('Пути указаны')))+'</p></details>'+
-  (ui.live?btn('dotProbe',icon('FileCheck2',16)+'Проверить обмен с Диском','textlink'):'<p>В деморежиме обмен с Диском выключен.</p>'))
+  (ui.live?btn('dotProbe',icon('FileCheck2','sm')+'Проверить обмен с Диском','textlink'):'<p>В деморежиме обмен с Диском выключен.</p>'))
 }
 function confirmDotProbe(){
  show('Проверка обмена с Диском','<p>В отдельной папке checks появятся тестовые файлы. Сайт проверит прямую запись, повторное чтение и защиту от дублей. Рабочие карточки останутся без изменений.</p><p>Проверка использует доступ сайта к Диску. Права чата dot проверяются отдельно.</p>',
@@ -593,7 +623,7 @@ const actions={
  ...calendar.actions,
  ...notebook.actions,
  financeRefresh:()=>finance.refresh(),
- menu:()=>document.body.classList.toggle('menu'),close:()=>modal.close(),
+ menu:()=>shell.toggle(),configurePins:shell.configure,close:()=>modal.close(),
  serviceTab:selectServiceTab,
  homeBack,homeSection:()=>go(ui.page),
  go:v=>go(v),
@@ -679,6 +709,7 @@ document.addEventListener('click',e=>{
  if(ui.recovery&&!['close','logout','connect','refresh','older','verify','checkDisk','probe'].includes(b.dataset.act))return
  try{
   const {act,value=''}=b.dataset
+  if(b.closest('#sections')&&act!=='menu')shell.toggle(false)
   if(act==='homeGroup')openHomeGroup(b)
   else if(Object.hasOwn(actions,act))actions[act](value)
   else if(calendarNavigate(act,value,ui,db.state))render()
@@ -686,12 +717,14 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('keydown',e=>{
  if(e.target.matches?.('.service-tabs [role=tab]')&&!busy&&!e.altKey&&!e.metaKey&&!e.ctrlKey){
-  const choices=[...e.target.parentElement.children],i=choices.indexOf(e.target),n=choices.length
+  const choices=[...e.target.parentElement.querySelectorAll('[role=tab]')],i=choices.indexOf(e.target),n=choices.length
   const index=({ArrowRight:(i+1)%n,ArrowLeft:(i+n-1)%n,Home:0,End:n-1})[e.key]
   if(Number.isInteger(index)){e.preventDefault();selectServiceTab(choices[index].dataset.value);return}
  }
- if(e.key==='Escape')document.body.classList.remove('menu')
- if(!notebook.open&&(e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();if(db&&!ui.recovery&&!modal.open&&!busy)search()}
+ if(!notebook.open&&(e.ctrlKey||e.metaKey)&&e.code==='KeyK'){
+  e.preventDefault()
+  if(db&&!ui.recovery&&!document.querySelector('dialog[open]')&&!busy){shell.toggle(false,false);search()}
+ }
 })
 app.onchange=e=>{
  if(e.target.id==='calDate'&&calendarNavigate('calDate',e.target.value,ui,db.state))render()

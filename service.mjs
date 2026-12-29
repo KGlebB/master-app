@@ -1,9 +1,9 @@
-import {btn,dateTime,esc,icon,title} from './components.mjs'
+import {panel as section,btn,dateTime,esc,icon,title} from './components.mjs'
 import {rentalPanel,rentalTile} from './clore.mjs'
 import {resourcePanel,resourceStatus,resourceTile} from './resources.mjs'
 
 const field=(label,value)=>'<div class="kv"><span>'+label+'</span><b>'+esc(value)+'</b></div>'
-const panel=(heading,symbol,body)=>'<section class="panel">'+title(heading,icon(symbol,20))+body+'</section>'
+const panel=(heading,symbol,body)=>section(title(icon(symbol)+heading)+body)
 const warning=message=>message?'<p class="late">'+esc(message)+'</p>':''
 
 export function staleReport(health,now=Date.now()){
@@ -36,7 +36,7 @@ export function statusCards(state,ui,rental,tileTitle){
  const h=ui.health||{}
  const problem=!!h.error||staleReport(h)
  const report=problem?'Проверить':h.lastRunAt?'Отчёт в '+dateTime(h.lastRunAt).slice(-5):h.assigned?'Ожидается':'Нет отчёта'
- const line=(label,value,symbol,warn=false)=>'<span class="status-line'+(warn?' caution':'')+'">'+icon(symbol,16)+label+'<b>'+esc(value)+'</b></span>'
+ const line=(label,value,symbol,warn=false)=>'<span class="status-line'+(warn?' caution':'')+'">'+icon(symbol,'sm')+label+'<b>'+esc(value)+'</b></span>'
  const service=btn('go',tileTitle('Состояние сервиса')+'<span class="service-lines">'+
   line('Хранилище',ui.live?'Яндекс Диск':'Демо-режим',ui.live?'Cloud':'Monitor')+
   line('Обновлено',ui.failed?'Ошибка':ui.read?dateTime(ui.read).slice(-5):'Нет данных','RefreshCw',!!ui.failed)+
@@ -53,7 +53,7 @@ export function rentalPage(state,ui,alerts){
   ui.healthChecked&&!ui.health?.assigned&&!ui.health?.error?btn('serviceTab','Настройки сервиса','outline','settings'):''
  const order=rentalPanel(alerts.rental,state.settings)||
   panel('Queue1407 · Clore.ai','Server','<p>'+esc(missingRental(ui))+'</p>'+connection)
- return '<div class="grid rental-page">'+order+resourcePanel(resources)+'</div>'
+ return '<div class="grid rental-page'+(alerts.rental?'':' rental-empty-state')+'">'+order+resourcePanel(resources)+'</div>'
 }
 
 function overview(state,ui){
@@ -80,7 +80,7 @@ function taskCopies(ui){
   (ui.backupError?warning('Список копий недоступен'):'<p>'+(ui.backups==null?'Проверка списка…':copies.length?
    'Последняя копия от '+dateTime(copies[0].createdAt):'Подтверждённых копий пока нет')+'</p>')+
   (ui.backupWarnings?warning('Пропущены повреждённые отметки копий — '+ui.backupWarnings+'.'):'')+
-  copies.map(b=>btn('verify',icon('FileCheck2')+dateTime(b.createdAt)+icon('ChevronRight',15),'backupline',b.name,'Проверить копию от '+dateTime(b.createdAt))).join('')+
+  copies.map(b=>btn('verify',icon('FileCheck2')+dateTime(b.createdAt)+icon('ChevronRight','sm'),'backupline',b.name,'Проверить копию от '+dateTime(b.createdAt))).join('')+
   (copies.length===ui.backupLimit?btn('older','Показать ещё','more'):''))
 }
 
@@ -94,7 +94,7 @@ function backups(state,ui){
   panel('Заметки','NotebookText',
    (ui.health?.notesBackupAt?field('Фоновая копия',dateTime(ui.health.notesBackupAt)):'')+
    '<p>Копия включает текст заметок, их версии и внутренние ссылки.</p>'+
-   '<div class="actions">'+btn('noteBackup',icon('CloudUpload',16)+'Создать копию заметок','outline')+btn('noteBackups','Копии заметок','textlink')+'</div>')
+   '<div class="actions">'+btn('noteBackup',icon('CloudUpload','sm')+'Создать копию заметок','outline')+btn('noteBackups','Копии заметок','textlink')+'</div>')
 }
 
 function settings(state,ui){
@@ -123,12 +123,13 @@ export function servicePage(state,ui){
   '<p>Запись в рабочий журнал приостановлена. Повторите чтение или выберите копию для проверки и восстановления в отдельную папку.</p>'+
   btn('logout','Выйти','outline'))+taskCopies(ui)+'</div>'
  const tab=Object.hasOwn(serviceTabs,ui.serviceTab)?ui.serviceTab:'overview'
+ const layout=tab==='overview'&&!ui.health?.assigned?' no-worker':''
  const issues=serviceIssues(ui)
  const errors={overview:ui.failed||issues.worker||staleReport(ui.health),backups:issues.copies,settings:ui.pushError}
- return '<div class="tabs service-tabs" role="tablist" aria-label="Состояние сервиса">'+
+ return '<div class="tabs segments glass service-tabs" role="tablist" aria-label="Состояние сервиса">'+
   Object.entries(serviceTabs).map(([id,[name]])=>
    '<button type="button" role="tab" id="service-'+id+'" aria-controls="service-panel" aria-selected="'+(tab===id)+
    '" tabindex="'+(tab===id?'0':'-1')+'" class="'+(tab===id?'selected':'')+'" data-act="serviceTab" data-value="'+id+'">'+name+
    (errors[id]?'<span class="tab-problem" role="img" aria-label="Требует внимания"></span>':'')+'</button>').join('')+
-  '</div><div class="grid service" role="tabpanel" id="service-panel" aria-labelledby="service-'+tab+'">'+serviceTabs[tab][1](state,ui)+'</div>'
+  '</div><div class="grid service'+layout+'" role="tabpanel" id="service-panel" aria-labelledby="service-'+tab+'">'+serviceTabs[tab][1](state,ui)+'</div>'
 }

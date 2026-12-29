@@ -1,4 +1,4 @@
-import {esc,icon,btn,ib,dateTime} from './components.mjs'
+import {switcher,esc,icon,btn,ib,dateTime} from './components.mjs'
 
 export function noteTitle(note){
  const first=note.text.trimStart().split('\n',1)[0].replace(/^#{1,3}\s+/,'').trim()
@@ -21,9 +21,9 @@ export function noteExcerpt(note,titles){
 }
 export function noteTile(){
  return '<section class="tile notebook" aria-label="Заметки">'+
-  btn('go','<span class="tile-title">Заметки<span class="jump">'+icon('ArrowUpRight',18)+'</span></span>'+
-   '<img src="./assets/notebook.svg" alt=""><span class="note-all">Все заметки '+icon('ArrowRight',15)+'</span>','notebook-open','notes','Все заметки')+
-  btn('noteNew',icon('Plus',17)+'Новая заметка','note-quick')+'</section>'
+  btn('go',icon('NotebookText')+'<span class="tile-title">Заметки</span>'+
+   '<span class="note-all">Все заметки '+icon('ArrowRight','sm')+'</span>','notebook-open','notes','Все заметки')+
+  btn('noteNew',icon('Plus')+'<span>Новая заметка</span>','note-quick','','Новая заметка')+'</section>'
 }
 
 export function noteGrid(book){
@@ -35,26 +35,27 @@ export function noteGrid(book){
  if(!filtered.length){
   const label=query?'Совпадений нет':book.archive?'В архиве пока пусто':'Первая заметка'
   const body=query?'Попробуйте другое слово.':book.archive?'Здесь будут заметки, которые вы отправите в архив.':
-   'Запишите мысль или список дел. Чтобы связать заметки, введите <b>[[</b> и выберите название.'
-  return '<div class="note-empty">'+(query||book.archive?icon('Search',34):'<img alt="" src="./assets/notebook.svg">')+
-   '<h2>'+label+'</h2><p>'+body+'</p>'+(!query&&!book.archive?btn('noteNew',icon('Pencil',16)+'Начать писать','primary'):'')+'</div>'
+   'Запишите мысль или составьте список дел. Для ссылки на другую заметку введите <kbd>[[</kbd> и выберите название.'
+  const symbol=query?'Search':book.archive?'Archive':'NotebookText'
+  return '<div class="note-empty"><span class="note-symbol glass">'+icon(symbol,'lg')+'</span>'+
+   '<h2>'+label+'</h2><p>'+body+'</p>'+(!query&&!book.archive?btn('noteNew',icon('Pencil','sm')+'Начать писать','primary'):'')+'</div>'
  }
  return filtered.map(n=>{
   const preview=noteExcerpt(n,titles)
-  const info=n.variants?.length>1?'<span class="note-conflict">'+icon('GitBranch',14)+'Выбрать версию</span>':
-   n.links?.length?'<span aria-label="Связей — '+n.links.length+'">'+icon('Link2',15)+n.links.length+'</span>':''
+  const info=n.variants?.length>1?'<span class="note-conflict">'+icon('GitBranch','sm')+'Выбрать версию</span>':
+   n.links?.length?'<span aria-label="Связей — '+n.links.length+'">'+icon('Link2','sm')+n.links.length+'</span>':''
   return btn('noteOpen','<strong>'+esc(noteTitle(n))+'</strong><span class="note-excerpt">'+esc(preview)+'</span>'+
-    '<span class="note-meta"><time>'+esc(dateTime(n.updatedAt))+'</time>'+info+'</span>','note-card',n.id)
+    '<span class="note-meta"><time datetime="'+esc(n.updatedAt)+'">'+esc(dateTime(n.updatedAt))+'</time>'+info+'</span>','note-card panel',n.id)
  }).join('')
 }
 
 export function notesPage(state,ui){
  const book=ui.notebook||{}
- const tab=(archived,label,symbol)=>'<button type="button" data-act="noteTab" data-value="'+(archived?'archive':'active')+
-  '" aria-pressed="'+(!!book.archive===archived)+'">'+icon(symbol,16)+label+'</button>'
+ const tabs=switcher('noteTab',{active:icon('NotebookText','sm')+'Все заметки',archive:icon('Archive','sm')+'Архив'},
+  book.archive?'archive':'active','Разделы заметок','note-tabs')
  return '<section class="note-page">'+
-  '<div class="note-controls"><div class="note-tabs">'+tab(false,'Все заметки','NotebookText')+tab(true,'Архив','Archive')+'</div>'+
-  '<label class="note-filter">'+icon('Search',17)+'<input type="search" id="note-query" aria-label="Поиск по заметкам" placeholder="Поиск по заметкам" value="'+
+  '<div class="note-controls">'+tabs+
+  '<label class="note-filter glass">'+icon('Search')+'<input type="search" id="note-query" aria-label="Поиск по заметкам" placeholder="Поиск по заметкам" value="'+
   esc(book.query||'')+'"></label>'+ib('noteRefresh','RefreshCw','Обновить заметки')+'</div>'+
   '<div id="note-message" role="status">'+noteMessage(book)+'</div>'+
   '<div id="note-grid">'+(book.notes?noteGrid(book):'')+'</div></section>'
@@ -77,16 +78,16 @@ const formats=[
  ['undo','Undo2','Отменить'],['redo','Redo2','Повторить']
 ]
 function toolbar(){
- return '<div class="note-tools" role="group" aria-label="Форматирование">'+formats.map(([command,symbol,label])=>
-  '<button type="button" class="ib" data-format="'+command+'" title="'+label+'" aria-label="'+label+'">'+icon(symbol,17)+'</button>').join('')+'</div>'
+ return '<div class="note-tools glass" role="group" aria-label="Форматирование">'+formats.map(([command,symbol,label])=>
+  '<button type="button" class="ib" data-format="'+command+'" title="'+label+'" aria-label="'+label+'">'+icon(symbol)+'</button>').join('')+'</div>'
 }
 export function editorShell(note,parent){
- return '<div class="note-bar">'+(parent?btn('noteBack',icon('ArrowLeft',17)+'<span>'+esc(noteTitle(parent))+'</span>','note-back','','Назад к исходной заметке'):
-  '<span class="note-type">'+icon('NotebookText',18)+(note.archived?'Архив':'Заметка')+'</span>')+
+ return '<div class="note-bar">'+(parent?btn('noteBack',icon('ArrowLeft')+'<span>'+esc(noteTitle(parent))+'</span>','note-back','','Назад к исходной заметке'):
+  '<span class="note-type">'+icon('NotebookText')+(note.archived?'Архив':'Заметка')+'</span>')+
   '<div class="note-actions">'+ib('noteArchive',note.archived?'ArchiveRestore':'Archive',note.archived?'Вернуть из архива':'В архив')+
   ib('noteClose','X','Закрыть заметку')+'</div></div>'+
   '<input class="note-title" aria-label="Название заметки" maxlength="240" autocomplete="off" placeholder="Название" value="'+esc(note.title)+'">'+
   toolbar()+'<div class="note-writing"></div>'+
   '<div class="note-bottom"><div id="note-save" role="status"></div>'+
-  btn('noteClose',icon('Check',16)+'Готово','primary')+'</div>'
+  btn('noteClose',icon('Check','sm')+'Готово','primary')+'</div>'
 }

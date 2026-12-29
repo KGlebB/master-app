@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 960" preserveAspectRatio="none">
+ <defs>
+  <linearGradient id="sky" x2=".25" y2="1">
+   <stop stop-color="#dbeaff"/><stop offset=".52" stop-color="#f8fbff"/><stop offset="1" stop-color="#c2e3ff"/>
+  </linearGradient>
+  <radialGradient id="warm">
+   <stop stop-color="#ffe4ce"/><stop offset=".4" stop-color="#ffe3e5" stop-opacity=".72"/><stop offset="1" stop-color="#f9c8ff" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="cool" x1=".2" y1="0" x2=".55" y2="1">
+   <stop stop-color="#a6e8ff"/><stop offset=".47" stop-color="#8eb7ff"/><stop offset="1" stop-color="#dee2ff"/>
+  </linearGradient>
+  <linearGradient id="iris" x1=".12" y1="1" x2=".9" y2=".12">
+   <stop stop-color="#649bf3"/><stop offset=".42" stop-color="#7ca7ff"/><stop offset=".81" stop-color="#baaafa"/><stop offset="1" stop-color="#f9dcf9"/>
+  </linearGradient>
+  <linearGradient id="glass" x1=".3" x2=".6" y2="1">
+   <stop stop-color="#fff" stop-opacity=".95"/><stop offset=".3" stop-color="#fff" stop-opacity=".32"/><stop offset=".8" stop-color="#c5e2ff" stop-opacity="0"/><stop offset="1" stop-color="#87d4f9" stop-opacity=".3"/>
+  </linearGradient>
+  <linearGradient id="edge">
+   <stop stop-color="#ffffff" stop-opacity=".19"/><stop offset=".2" stop-color="#fff"/><stop offset=".55" stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff"/>
+  </linearGradient>
+ </defs>
+ <path fill="url(#sky)" d="M0 0H1600V960H0z"/>
+ <ellipse cx="1350" cy="300" rx="780" ry="660" fill="url(#warm)"/>
+ <path fill="url(#cool)" opacity=".54" d="M0 306C394 330 452 818 924 683S1372 525 1600 627V960H0Z"/>
+ <path fill="url(#iris)" opacity=".48" d="M0 660C320 658 461 809 814 690S1250 340 1600 392V960H0Z"/>
+ <path fill="url(#glass)" d="M0 308C350 312 465 845 924 691S1355 533 1600 631V960H0Z"/>
+ <path fill="url(#edge)" opacity=".75" d="M0 307C350 311 465 844 924 690S1355 532 1600 630V632C1355 534 1326 557 924 692S350 313 0 309Z"/>
+ <path fill="url(#glass)" d="M0 561C414 595 444 870 986 693S1355 406 1600 382V960H0Z"/>
+ <path fill="none" stroke="url(#edge)" d="M0 561C414 595 444 870 986 693S1355 406 1600 382"/>
+ <path fill="url(#glass)" opacity=".66" d="M0 836C285 901 532 777 854 732S1338 751 1600 552V960H0Z"/>
+</svg>

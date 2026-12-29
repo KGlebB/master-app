@@ -48,7 +48,7 @@ export function noteController({ui,dialog,modal,show,toast,guarded,render}){
    message='Есть новая версия'
    action=btn('noteReload','Открыть','textlink')
   }
-  const html=icon(symbol,16)+'<span>'+esc(message)+'</span>'+action
+  const html=icon(symbol,'sm')+'<span>'+esc(message)+'</span>'+action
   if(node.dataset.status!==html){
    node.dataset.status=html
    node.innerHTML=html
@@ -135,6 +135,8 @@ export function noteController({ui,dialog,modal,show,toast,guarded,render}){
   if(!viewport||!dialog.open)return
   dialog.style.setProperty('--note-height',viewport.height+'px')
   dialog.style.setProperty('--note-top',viewport.offsetTop+'px')
+  // A software keyboard can shrink the visual viewport without changing media queries.
+  dialog.toggleAttribute('data-short',viewport.height<380)
  }
  function getNotes(){
   return book.notes.filter(n=>n.id!==active?.id).map(n=>({id:n.id,title:noteTitle(n),text:n.text,archived:n.archived}))
@@ -247,7 +249,7 @@ export function noteController({ui,dialog,modal,show,toast,guarded,render}){
    toast('')
    const warning=store.backupWarnings.length?'<p class="late">Пропущены повреждённые отметки копий — '+store.backupWarnings.length+'.</p>':''
    show('Копии заметок',warning+(copies.length?copies.slice(0,limit).map(b=>btn('noteVerify',icon('FileCheck2')+esc(dateTime(b.createdAt))+
-    icon('ChevronRight',16),'backupline',b.name)).join('')+(copies.length>limit?btn('noteBackups','Показать ещё','more',limit+10):''):
+    icon('ChevronRight','sm'),'backupline',b.name)).join('')+(copies.length>limit?btn('noteBackups','Показать ещё','more',limit+10):''):
     '<p>Подтверждённых копий пока нет.</p>'))
   },'Проверяю список копий…')
  }
@@ -269,7 +271,11 @@ export function noteController({ui,dialog,modal,show,toast,guarded,render}){
   noteNew:()=>open(),noteOpen:open,noteBack:back,noteClose:close,noteArchive:archive,noteChoose:choose,
   noteReload:()=>mount(find(active.id),editor.getSelection()),
   noteRefresh:syncNow,
-  noteTab:value=>{book.archive=value==='archive';render()},
+  noteTab:value=>{
+   book.archive=value==='archive'
+   render()
+   document.querySelector('.note-tabs [aria-pressed=true]')?.focus({preventScroll:true})
+  },
   noteBackup:()=>guarded(async()=>{
    await ready()
    await session.flush()

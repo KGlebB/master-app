@@ -1,4 +1,4 @@
-import {esc as e,icon,options,dateTime} from './components.mjs'
+import {field,selectField as select,panel as section,segments,esc as e,icon,dateTime} from './components.mjs'
 import {get,types,sources,kinds,isInvestment,today,newSources} from './lib/finance-model.mjs'
 import {mappingFields} from './lib/finance-import.mjs'
 const fmt=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',minimumFractionDigits:2})
@@ -9,22 +9,27 @@ const period=x=>x.from&&x.to?day(x.from)+' – '+day(x.to):'Период не п
 const label=a=>a?[a.bank,a.name].filter(Boolean).join(' · '):'Неизвестный счёт'
 const accountList=s=>Object.fromEntries(s.accounts.map(a=>[a.id,label(a)+(a.closed?' · закрыт':'')]))
 const categoryList=s=>'<datalist id="fin-categories">'+s.categories.map(c=>'<option value="'+e(c.name)+'"></option>').join('')+'</datalist>'
-const b=(act,text,id='',cls='outline',symbol='')=>'<button type="button" class="'+cls+'" data-f="'+act+'" data-id="'+e(id)+'">'+(symbol?icon(symbol,17):'')+e(text)+'</button>'
-const field=(name,title,val='',type='text',attrs='')=>'<label>'+e(title)+'<input type="'+type+'" name="'+name+'" value="'+e(val)+'" '+attrs+'></label>'
+const b=(act,text,id='',cls='outline',symbol='',pressed)=>'<button type="button" class="'+cls+'" data-f="'+act+'" data-id="'+e(id)+'"'+(pressed==null?'':' aria-pressed="'+pressed+'"')+'>'+(symbol?icon(symbol):'')+e(text)+'</button>'
 const currency=(name,title,val,required=false)=>field(name,title,num(val),'text','inputmode="decimal" placeholder="0,00" '+(required?'required':''))
-const select=(name,title,map,val='')=>'<label>'+e(title)+'<select name="'+name+'">'+options(map,String(val))+'</select></label>'
 const check=(name,text,on=false,required=false)=>'<label class="f-check"><input type="checkbox" name="'+name+'" '+(on?'checked ':'')+(required?'required':'')+'>'+e(text)+'</label>'
 const date=(name,title,val,required=false)=>field(name,title,val,'date','max="'+today()+'" '+(required?'required':''))
 const group=content=>'<div class="f-grid">'+content+'</div>'
 const tools=content=>'<div class="f-actions">'+content+'</div>'
 const submit=text=>'<button class="primary" type="submit">'+e(text)+'</button>'
 const form=(act,content,action,id='',cancel=true)=>'<form data-form="'+act+'" data-id="'+e(id)+'">'+content+tools((action?submit(action):'')+(cancel?b('back','Отмена') :''))+'</form>'
-const panel=(title,content,extra='')=>'<section class="f-box"><div class="f-heading"><h2>'+e(title)+'</h2>'+extra+'</div>'+content+'</section>'
+const panel=(title,content,extra='')=>section('<div class="f-heading"><h2>'+e(title)+'</h2>'+extra+'</div>'+content,'f-box')
 const hint=txt=>'<p class="f-hint">'+e(txt)+'</p>'
 const alerts=items=>items.length?'<div class="f-warning">'+items.map(x=>'<p>'+e(x)+'</p>').join('')+'</div>':''
 const more=(title,body,open=false)=>'<details '+(open?'open':'')+'><summary>'+e(title)+'</summary>'+body+'</details>'
 const sections={summary:'Сводка',history:'Операции',accounts:'Счета',import:'Выписки',review:'На проверке',settings:'Настройки'}
-const stat=(title,value,caption,act,id='',cls='')=>'<button type="button" class="f-stat '+cls+'" data-f="'+act+'" data-id="'+id+'"><span>'+title+icon('ArrowUpRight',16)+'</span><strong>'+money(value)+'</strong><small>'+caption+'</small></button>'
+function stat(title,value,caption,act,id='',cls=''){
+ const known=Number.isSafeInteger(value)
+ const label=known?'':' aria-label="'+e([title,'Нет данных',caption].filter(Boolean).join('. '))+'"'
+ return '<button type="button" class="f-stat '+cls+'" data-f="'+act+'" data-id="'+id+'"'+label+'>'+
+  '<span>'+e(title)+icon('ArrowUpRight','sm')+'</span>'+
+  (known?'<strong>'+money(value)+'</strong>':'<strong class="f-unknown">—</strong>')+
+  (caption?'<small>'+e(caption)+'</small>':'')+'</button>'
+}
 const filters=u=>form('filter',tools(date('from','С',u.filter.from)+date('to','По',u.filter.to)+
  (u.tab==='history'?select('accountId','Счёт',{'':'Все счета',...accountList(u.s)},u.filter.accountId)+select('kind','Тип',{'':'Все операции',...kinds},u.filter.kind)+field('query','Найти',u.filter.query):'')+
  submit('Применить')+b('clear','За всё время','','textlink')),'','',false)
@@ -32,9 +37,9 @@ function rowView(r,s){
  const note=[day(r.date),r.time&&e(r.time),e(label(get(s.accounts,r.accountId))),e(r.category),r.duplicateIds?.length?'Объединено':'',r.pairedId?'Связан':''].filter(Boolean).join(' · ')
  const tone=r.kind==='income'?'green':r.kind==='review'?'amber':r.kind==='expense'?'red':'blue'
  const symbol={income:'ArrowDownLeft',expense:'ArrowUpRight',transfer:'RefreshCw',review:'CircleHelp'}[r.kind]||'ReceiptText'
- return '<button type="button" class="f-line" data-f="entry" data-id="'+e(r.id)+'"><i class="f-icon '+tone+'">'+icon(symbol,18)+'</i><span><strong>'+e(r.description||r.merchant||r.category||kinds[r.kind])+'</strong><small>'+note+'</small></span><span class="f-amount '+tone+'">'+(r.amount>0?'+':'')+money(r.amount)+'<small>'+e(kinds[r.kind])+'</small></span></button>'
+ return '<button type="button" class="f-line" data-f="entry" data-id="'+e(r.id)+'"><i class="f-icon '+tone+'">'+icon(symbol)+'</i><span><strong>'+e(r.description||r.merchant||r.category||kinds[r.kind])+'</strong><small>'+note+'</small></span><span class="f-amount '+tone+'">'+(r.amount>0?'+':'')+money(r.amount)+'<small>'+e(kinds[r.kind])+'</small></span></button>'
 }
-const rowsView=(list,s)=>list.map(x=>rowView(x,s)).join('')||hint('Нет операций за выбранный период.')
+const rowsView=(list,s)=>list.length?'<div class="f-ledger">'+list.map(x=>rowView(x,s)).join('')+'</div>':hint('Нет операций за выбранный период.')
 
 const reviews=u=>u.all.rows.filter(x=>x.kind==='review'||x.suggestions.length).length
 const pendingFiles=u=>u.results.filter(x=>['review','error'].includes(x.status))
@@ -45,23 +50,24 @@ function summary(u){
  const days=d.accounts.filter(a=>!a.closed&&['debit','cash'].includes(a.type)&&a.date).map(a=>a.date).sort()
  const dates=days.length?(days[0]===days.at(-1)?day(days[0]):day(days[0])+' – '+day(days.at(-1))):''
  const balance='<div class="f-hero">'+
- '<button type="button" data-f="tab" data-id="accounts"><span>На картах и наличными '+icon('ChevronRight',18)+'</span><strong>'+money(amount)+'</strong></button>'+
- (known?'<small>Оценка · '+known+' из '+total+' · остатки на '+dates+'</small>':'<small>Загрузите выписку с остатком или укажите сумму вручную.</small>')+
- b('balance',known?'Уточнить остаток':'Указать остаток','','f-light')+'</div>'
+ '<button type="button" data-f="tab" data-id="accounts"><span>На картах и наличными '+icon('ChevronRight','sm')+'</span><strong>'+money(amount)+'</strong></button>'+
+ (known?'<small>Оценка · '+known+' из '+total+' · остатки на '+dates+'</small>':'<small>Для расчёта нужен остаток по счёту.</small>')+
+ b('balance',known?'Уточнить остаток':'Указать остаток','','textlink f-light','Pencil')+'</div>'
  const quick='<div class="f-quick">'+pick()+tools(b('quick','Расход','expense','outline','ArrowUpRight')+b('quick','Доход','income','outline','ArrowDownLeft')+b('quick','Перевод','transfer','outline','RefreshCw'))+'</div>'
  const sorted=[...d.breakdown].sort((a,b)=>b.amount-a.amount),max=Math.max(1,...sorted.map(x=>x.amount))
  const month=new Intl.DateTimeFormat('ru',{month:'long',year:'numeric',timeZone:'Europe/Moscow'}).format(new Date())
  const label=u.customDates?(u.filter.from||u.filter.to?[u.filter.from&&day(u.filter.from),u.filter.to&&day(u.filter.to)].filter(Boolean).join(' — '):'За всё время'):month[0].toUpperCase()+month.slice(1)
  const recorded=d.rows.length||d.accounts.some(a=>a.periods.some(p=>(!u.filter.from||p.to>=u.filter.from)&&(!u.filter.to||p.from<=u.filter.to)))
- const totals=panel(label,'<div class="f-budget">'+stat('Доходы',recorded?d.income:null,'','detail','income','green')+stat('Расходы',recorded?d.expense:null,'','detail','expense')+'</div>'+
- (sorted.length?'<div class="f-bars">'+sorted.slice(0,6).map((item,index)=>'<button type="button" data-f="breakdown" data-id="'+index+'"><span>'+e(item.category)+' · '+kinds[item.kind]+'</span><b>'+money(item.amount)+'</b><i class="'+item.kind+'" style="width:'+100*item.amount/max+'%"></i></button>').join('')+'</div>':'')+
- (sorted.length>6?more('Все категории',sorted.map((item,i)=>b('breakdown',item.category+' · '+kinds[item.kind]+' · '+money(item.amount),String(i),'textlink')).join('')):'')+
- (reviews(u)?b('tab','На проверке · '+reviews(u),'review','f-review','CircleHelp'):'')+
- more('Выбрать период',filters(u)+b('month','Текущий месяц','','textlink')))
- const recent=panel('Последние операции',all.rows.length?rowsView(all.rows.slice(0,5),s):'<div class="f-empty">'+icon('ReceiptText',30)+'<strong>Здесь появятся операции</strong>'+hint('Выберите выписки одного или нескольких банков. Наличные покупки можно внести вручную.')+'</div>',b('tab','Все','history','textlink'))
  const open=all.accounts.filter(a=>!a.closed&&!a.archived)
  const capital=stat('Оценка капитала',all.estimate,'С остатком · '+open.filter(a=>a.estimated!=null).length+' из '+open.length+' счетов','tab','accounts','f-capital')
- return '<div class="f-daily">'+balance+quick+'</div><div class="f-home">'+totals+recent+capital+'</div>'
+ const totals=panel(label,'<div class="f-budget">'+stat('Доходы',recorded?d.income:null,'','detail','income','green')+stat('Расходы',recorded?d.expense:null,'','detail','expense')+'</div>'+
+ (sorted.length?'<div class="f-bars">'+sorted.slice(0,6).map((item,index)=>'<button type="button" data-f="breakdown" data-id="'+index+'"><span>'+e(item.category)+' · '+kinds[item.kind]+'</span><b>'+money(item.amount)+'</b><i class="'+item.kind+'" style="--share:'+100*item.amount/max+'%"></i></button>').join('')+'</div>':'')+
+ (sorted.length>6?more('Все категории',sorted.map((item,i)=>b('breakdown',item.category+' · '+kinds[item.kind]+' · '+money(item.amount),String(i),'textlink')).join('')):'')+
+ (reviews(u)?b('tab','На проверке · '+reviews(u),'review','f-review','CircleHelp'):'')+
+ '<details class="f-period"><summary>'+icon('CalendarDays')+'Выбрать период'+icon('ChevronDown','sm')+'</summary>'+
+ filters(u)+b('month','Текущий месяц','','textlink')+'</details>'+capital)
+ const recent=panel('Последние операции',all.rows.length?rowsView(all.rows.slice(0,5),s):'<div class="f-empty"><span class="glass">'+icon('ReceiptText','lg')+'</span><strong>Операций пока нет</strong>'+hint('Загрузите выписку или добавьте первую операцию вручную.')+'</div>',b('tab','Все','history','textlink','ArrowUpRight'))
+ return '<div class="f-daily">'+balance+quick+'</div><div class="f-home">'+totals+recent+'</div>'
 }
 function history(u){
  const {s,d,filter:f,tab,limit}=u
@@ -243,7 +249,7 @@ function inboxView({inbox,s}){
 }
 export function financeView(u){
  const count=reviews(u)+pendingFiles(u).length
- const nav='<div class="f-tabs" role="group" aria-label="Финансы">'+Object.entries(sections).map(([key,name])=>b('tab',name+(key==='review'&&count?' · '+count:''),key,key===u.tab?'active':'')).join('')+'</div>'
+ const nav=segments('Финансы',Object.entries(sections).map(([key,name])=>b('tab',name+(key==='review'&&count?' · '+count:''),key,key===u.tab?'active':'','',key===u.tab)).join(''),'f-tabs')
  const conflicts=u.vault.conflicts.map(x=>panel('Одновременное изменение · '+dateTime(x.at),
  x.changes.slice(0,20).map(c=>'<pre>'+e(JSON.stringify({сейчас:get(u.s[c.table],c.id)||null,предложено:c.value},null,2))+'</pre>').join('')+
  tools(b('keep','Оставить текущую версию',x.id)+(x.restore||x.changes.some(c=>c.table==='imports'&&c.value?.hash&&u.s.imports.some(m=>m.hash===c.value.hash&&m.id!==c.id))?'':b('replace','Принять другую версию',x.id))))).join('')

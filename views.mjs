@@ -1,3 +1,4 @@
+import {navigation,pageHeader} from './navigation.mjs'
 import {dateKey} from './lib/local.mjs'
 import {dotFilter} from './lib/assignment-notices.mjs'
 import {clockTime,pastDue} from './lib/schedule.mjs'
@@ -28,8 +29,8 @@ export function events(items,state,compact=false){
   const subject=(e.author==='dot'?'dot':e.author==='chatgpt'?'ChatGPT':'Владелец')+(task&&['event','report'].includes(e.kind)?' · '+task.title:'')
   const label=eventTitle(e,task)
   const [symbol,style]=e.kind==='project'?['FolderOpen','folder']:agent?['Bot','agent']:task?['SquareCheckBig','personal']:['Activity','doing']
-  if(compact)return btn('event','<span class="round '+style+'">'+icon(symbol,16)+'</span><strong>'+esc(label)+'</strong><small>'+esc(time)+'</small>','event recent',e.id)
-  return btn('event','<span class="round '+kind+'">'+icon(({wait:'MessagesSquare',done:'CheckCheck',doing:'Activity'})[kind],16)+'</span><span class="eventbody"><strong>'+esc(label)+'</strong><small>'+esc(time)+' · '+esc(subject)+'</small>'+
+  if(compact)return btn('event','<span class="round '+style+'">'+icon(symbol,'sm')+'</span><strong>'+esc(label)+'</strong><small>'+esc(time)+'</small>','event recent',e.id)
+  return btn('event','<span class="round '+kind+'">'+icon(({wait:'MessagesSquare',done:'CheckCheck',doing:'Activity'})[kind],'sm')+'</span><span class="eventbody"><strong>'+esc(label)+'</strong><small>'+esc(time)+' · '+esc(subject)+'</small>'+
    (e.notes?'<span class="excerpt">'+esc(e.notes)+'</span>':'')+'</span>','event',e.id)
  }).join('')||empty('Пока нет событий','Activity')
 }
@@ -65,7 +66,7 @@ export function attention(state,ui,full=false){
    (t.status==='done'?['done','dot выполнил поручение','CheckCheck']:['wait','dot ждёт вашего ответа','MessagesSquare']):
    t.status==='error'?['late','Ошибка','CircleAlert']:pastDue(t.due,day,time)?['late','Срок истёк · '+dueText(t.due,day).toLowerCase(),'Clock3']:['doing','Срок сегодня','CalendarDays']
   const projects=full&&placementOf(t)?esc(scopeName(state,placementOf(t))):''
-  return btn('editTask','<span class="round '+kind+'">'+icon(symbol,18)+'</span><span class="eventbody"><strong>'+esc(t.title)+'</strong><small class="'+kind+'">'+esc(reason)+'</small>'+(projects?'<small>'+projects+'</small>':'')+'</span>'+icon('ChevronRight',16),'notice',t.id)
+  return btn('editTask','<span class="round '+kind+'">'+icon(symbol)+'</span><span class="eventbody"><strong>'+esc(t.title)+'</strong><small class="'+kind+'">'+esc(reason)+'</small>'+(projects?'<small>'+projects+'</small>':'')+'</span>'+icon('ChevronRight','sm'),'notice',t.id)
  })
  const data=warnings.concat(lines)
  return {n:data.length,rental,html:data.slice(0,full?undefined:2).join('')||empty('Всё в порядке','CheckCheck')}
@@ -73,14 +74,14 @@ export function attention(state,ui,full=false){
 function home(state,ui,alerts){
  const important=alerts.n?plural(alerts.n,['уведомление','уведомления','уведомлений']):'Всё в порядке'
  const headline=alerts.n?'Требует внимания':'Уведомления'
- const recent=state.events.slice(0,3)
- return '<div class="bento">'+calendarHome(state,ui)+
-  btn('alerts',tileTitle(headline)+
-   '<span class="figure"><b>'+alerts.n+'</b><span>'+important+'</span></span><img src="./assets/bell.svg" alt="">','tile destination attention'+(alerts.n?' raised':''))+
-  homeTiles(state,ui)+
-  noteTile(ui)+
-  '<section class="tile activity">'+title('Последние события',btn('allEvents','Все'+icon('ArrowRight',15),'textlink','','Вся история'))+
-  (recent.length?events(recent,state,true):empty('Здесь появятся первые изменения','History'))+'</section>'+
+ const recent=state.events.slice(0,5)
+ return '<div class="bento"><div class="home-day">'+calendarHome(state,ui)+
+  '<div class="home-destinations">'+homeTiles(state,ui)+noteTile(ui)+'</div></div>'+
+  '<div class="home-feed">'+
+  btn('alerts',icon('Bell')+'<span class="tile-title">'+headline+'</span>'+
+   '<span class="figure"><b>'+alerts.n+'</b><span>'+important+'</span></span>'+icon('ChevronRight','sm'),'tile attention'+(alerts.n?' raised':''))+
+  '<section class="tile activity">'+title('Последние события',btn('allEvents','Все'+icon('ArrowRight','sm'),'textlink','','Вся история'))+
+  (recent.length?events(recent,state,true):empty('Здесь появятся первые изменения','History'))+'</section></div>'+
   statusCards(state,ui,alerts.rental,tileTitle)+'</div>'
 }
 function exchangePanel(ui){
@@ -89,7 +90,7 @@ function exchangePanel(ui){
  const info=data.failed?'Обмен не завершён. Повторите синхронизацию.':data.at?'Папка dot проверена в '+dateTime(data.at).slice(-5):'Проверка папки dot…'
  const pending=data.failed?'':(data.pending||[]).map(proposalRow).join('')
  const errors=data.failed?[]:data.errors||[]
- return '<section class="exchange"><div class="exchange-head">'+icon('Cloud',17)+'Яндекс Диск <span class="'+(data.failed?'late':'')+'">'+esc(info)+'</span>'+
+ return '<section class="exchange"><div class="exchange-head">'+icon('Cloud','sm')+'Яндекс Диск <span class="'+(data.failed?'late':'')+'">'+esc(info)+'</span>'+
   ib('refresh','RefreshCw','Обновить записи dot')+'</div>'+
   (pending?'<h3>Личные задачи на подтверждении</h3>'+pending:'')+
   (errors.length?'<details><summary>Не приняты записи dot — '+errors.length+'</summary>'+
@@ -107,20 +108,21 @@ function logPage(state,ui){
  const active=assignments.filter(open)
  const waiting=active.filter(t=>t.status==='waiting').length
  const journal=ui.log==='journal'
+ const toolbar=(control='')=>'<div class="agent-bar">'+tabs('log',{assignments:'Поручения',journal:'Журнал'},journal?'journal':'assignments')+
+  control+btn('addAssignment',icon('Plus')+'Новое поручение','outline',agentId)+'</div>'
  let contents
  if(journal){
   const ids=new Set(assignments.map(t=>t.id))
   const items=state.events.filter(e=>e.taskId?ids.has(e.taskId):e.kind==='event'&&!e.projectId&&(e.author===agentId||e.author==='me'))
   const limit=ui.limit||60
-  contents=events(items.slice(0,limit),state)+(items.length>limit?btn('more','Показать ещё','more'):'')
- }else contents=workList(state,ui)
+  contents=toolbar()+'<div class="agent-journal">'+events(items.slice(0,limit),state)+(items.length>limit?btn('more','Показать ещё','more'):'')+'</div>'
+ }else contents=workList(state,ui,toolbar)
  const roster=Object.keys(agents).length>1?'<div class="agent-roster">'+Object.entries(agents).map(([key,profile])=>
   btn('agent',esc(profile.name),key===agentId?'current':'',key)).join('')+'</div>':''
- return roster+'<section class="panel log"><div class="agent-heading"><img alt="" src="./'+agent.image+'"><div><h2>'+esc(agent.name)+'</h2><span>Открыто поручений — '+active.length+' · Ждут ответа — '+waiting+'</span></div>'+
- btn('agentHelp',icon('CircleHelp',17)+'Как работает '+esc(agent.name),'textlink',agentId)+'</div>'+
- exchangePanel(ui)+fixes.join('')+
- '<div class="agent-bar">'+tabs('log',{assignments:'Поручения',journal:'Журнал'},journal?'journal':'assignments')+
- btn('addAssignment',icon('Plus',16)+'Новое поручение','outline',agentId)+'</div>'+contents+'</section>'
+ return roster+'<section class="panel log"><div class="agent-heading"><h2>'+icon('Bot','lg')+esc(agent.name)+'</h2>'+
+  '<div class="agent-stats"><span>Открыто поручений <b>'+active.length+'</b></span><span>Ждут ответа <b>'+waiting+'</b></span></div>'+
+  btn('agentHelp',icon('CircleHelp')+'Как работает '+esc(agent.name),'textlink',agentId)+'</div>'+
+  exchangePanel(ui)+fixes.join('')+contents+'</section>'
 }
 export function dashboard(state,ui){
  if(ui.recovery)return '<main class="recovery"><header><h1>Состояние сервиса</h1></header><div class="warning">'+esc(ui.failed)+
@@ -130,14 +132,7 @@ export function dashboard(state,ui){
  const action=({home:['create','Создать'],calendar:['calNew','Добавить дело'],plan:['create','Создать'],notes:['noteNew','Новая заметка'],finance:['financeRefresh','Обновить'],log:['addEvent','Добавить запись']})[page]||['refresh','Обновить']
  const content=ui.homeSelection?selectionPage(state,ui):
   ({home,calendar:calendarPage,plan:planning,notes:notesPage,finance:()=>'<div id="finance"></div>',log:logPage,service:servicePage,rental:rentalPage})[page](state,ui,alerts)
- return '<aside><div class="brand"><img src="./mark.svg" width="35" height="35" alt="">Мастер-апп</div><nav>'+
- Object.entries(sections).map(([k,[name,n]])=>btn('go',icon(n,19)+name,k===page?'current':'',k)).join('')+
- '</nav><footer>'+btn('go',icon(ui.live?'CloudCheck':'Monitor',18)+(ui.live?'Яндекс Диск':'Демо-режим'),'mode','service')+
- (ui.live?btn('refresh',icon('RefreshCw',16)+'Обновить','outline'):btn('connect',icon('Cloud',18)+'Подключить Диск','outline'))+'</footer></aside>'+
- '<div class="overlay" data-act="menu"></div><main><header>'+ib('menu','Menu','Меню')+'<h1>'+sections[page][0]+(ui.live?'':btn('connect','Демо · Подключить Диск','mobilemode'))+'</h1>'+
- btn('search',icon('Search',18)+'<span>Поиск</span><kbd>Ctrl K</kbd>','search','','Поиск')+
- btn('alerts',icon('Bell',21)+(alerts.n?'<i></i>':''),'ib bell','','Уведомления')+
- btn(action[0],icon(action[1]==='Обновить'?'RefreshCw':'Plus',19)+'<span>'+action[1]+'</span>','primary','',''+action[1])+'</header>'+
+ return navigation(ui)+'<main>'+pageHeader(ui,action,alerts)+
  (ui.failed?'<div class="warning">'+esc(ui.failed)+btn('refresh','Повторить','textlink')+(ui.live?btn('connect','Войти заново','textlink'):'')+'</div>':'')+
  '<article>'+content+'</article></main>'
 }

@@ -6,7 +6,7 @@ export function priorityControl(value){
  const n=priorityValue(value)
  return '<div class="priority-picker" style="--flag:'+priorityColor(n)+'">'+
   '<div class="priority-header"><label for="priority">Приоритет</label>'+
-  '<output for="priority">'+icon('Flag',16)+'<b>'+n+'</b><span>из 10</span></output></div>'+
+  '<output for="priority">'+icon('Flag','sm')+'<b>'+n+'</b><span>из 10</span></output></div>'+
   '<input id="priority" type="range" name="priority" min="1" max="10" step="1" value="'+n+'">'+
   '<div class="priority-scale" aria-hidden="true">'+Array.from({length:10},(_,i)=>'<span>'+ (i+1)+'</span>').join('')+'</div></div>'
 }

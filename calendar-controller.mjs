@@ -1,4 +1,4 @@
-import {btn,esc,icon,empty,today} from './components.mjs'
+import {field as inputField,btn,esc,icon,empty,today} from './components.mjs'
 import {calendarLinks,mountCalendarLinks,savedScope} from './calendar-links.mjs'
 import {placementOf} from './lib/relations.mjs'
 import {subfolder} from './lib/local.mjs'
@@ -18,9 +18,9 @@ const span=(r,zone)=>{
  const date=t=>new Date(t.slice(0,10)+'T12:00Z').toLocaleDateString('ru-RU',{timeZone:'UTC'})
  return date(a)+' · '+from+' — '+(a.slice(0,10)===b.slice(0,10)?'':date(b)+' · ')+to
 }
-const field=(name,title,value,type='text',attr='')=>'<label>'+title+'<input required type="'+type+'" name="'+name+'" value="'+esc(value)+'" '+attr+'></label>'
+const field=(name,title,value,type,attrs='')=>inputField(name,title,value,type,'required '+attrs)
 const label=(key,value)=>'<div class="kv"><span>'+esc(key)+'</span><b>'+esc(value)+'</b></div>'
-const action=(name,caption,id='',glyph='',css='outline')=>btn(name,(glyph?icon(glyph,16):'')+esc(caption),css,id)
+const action=(name,caption,id='',glyph='',css='outline')=>btn(name,(glyph?icon(glyph,'sm'):'')+esc(caption),css,id)
 const buttons=(...list)=>'<div class="actions cdlg-actions">'+list.join('')+'</div>'
 const sourceURL='https://rasp.pskgu.ru/preps/nikiforovgb.html'
 const browserKey='masterapp.pskgu.on-open.v1'
@@ -32,7 +32,7 @@ function creationModes(){
  return '<fieldset class="cdlg-modes" aria-label="Способ добавления дела">'+
   Object.entries(modeTitles).map(([mode,title])=>
    '<label><input type="radio" name="mode" value="'+mode+'"'+(mode==='plan'?' checked':'')+'>'+
-    icon(glyph[mode],19)+'<span>'+title+'</span></label>').join('')+'</fieldset>'
+    icon(glyph[mode])+'<span>'+title+'</span></label>').join('')+'</fieldset>'
 }
 function mountCreation(form,manualStart){
  const f=form.elements,dates=form.querySelector('.cdlg-dates'),submit=form.querySelector('[type=submit]')
@@ -211,7 +211,7 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
    field('title','Название',r?.title||'','text','maxlength="4096" placeholder="Например, проверка работ"')+
    (r?'':creationModes())+
    '<div class="cdlg-dates">'+field('start','Начало',start,'datetime-local')+
-   (running?'<p class="cdlg-active">'+icon('Timer',17)+'Таймер работает</p>':field('end','Окончание',end,'datetime-local'))+'</div>'+
+   (running?'<p class="cdlg-active">'+icon('Timer','sm')+'Таймер работает</p>':field('end','Окончание',end,'datetime-local'))+'</div>'+
    (r&&end&&end<=start?'<small>Сохранённое время · '+esc(span(r,zone()))+'</small>':'')+
    calendarLinks(r||{})+extra,d=>submit(d),r?'Сохранить':modeTitles.plan,
    r?action('calDelete','Удалить дело',key,'Trash2','textlink cdlg-delete'):'')
@@ -330,7 +330,7 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
   const s=cal.status
   const server=pskguCheckDetails(s)
   const offerBrowser=ui.live&&!server&&!cal.loading
-  show('Расписание ПсковГУ','<a class="textlink" href="'+sourceURL+'" rel="noreferrer" target="_blank">Страница преподавателя '+icon('ExternalLink',15)+'</a>'+
+  show('Расписание ПсковГУ','<a class="textlink" href="'+sourceURL+'" rel="noreferrer" target="_blank">Страница преподавателя '+icon('ExternalLink','sm')+'</a>'+
    label('Источник',!ui.live?'Деморежим':server?'Queue1407':cal.loading?'Загрузка…':localImport()?'Браузер при открытии':'Не настроен')+
    (server?label('График проверок',server.schedule)+label('Следующий запуск',server.next)+
     label('Отчёт сервера',server.report)+'<p>Кнопка обновления календаря загружает последнюю сохранённую версию с Яндекс Диска.</p>':'')+

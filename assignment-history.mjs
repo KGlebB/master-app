@@ -25,7 +25,7 @@ export function assignmentHistory(t, state, ui) {
   const button = '<button type="button" class="history-toggle" id="' + esc(buttonId(t.id)) +
     '" data-act="toggleAssignmentHistory" data-value="' + esc(t.id) +
     '" aria-expanded="' + Boolean(limit) + '" aria-controls="' + esc(panelId(t.id)) + '">' +
-    icon('History', 16) + 'История' + icon('ChevronDown', 16) + '</button>'
+    icon('History','sm') + 'История' + icon('ChevronDown','sm') + '</button>'
   let body = ''
   if (limit) {
     const records = state.events.filter(e => e.taskId === t.id)
@@ -34,7 +34,7 @@ export function assignmentHistory(t, state, ui) {
       timeZone:state.settings?.timeZone || undefined})
     body = (records.slice(0, limit).map(e => entry(e, format)).join('') || '<p>Пока нет событий</p>') +
       '<div class="history-tools">' +
-      btn('addEvent', icon('Plus', 15) + 'Добавить запись', 'textlink', t.id) +
+      btn('addEvent', icon('Plus','sm') + 'Добавить запись', 'textlink', t.id) +
       (records.length > limit ? btn('moreAssignmentHistory', 'Показать ещё', 'textlink', t.id) : '') + '</div>'
   }
   return '<div class="assignment-history" role="group" aria-label="' + esc(t.title) + '">' + button +

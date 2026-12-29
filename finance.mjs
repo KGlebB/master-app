@@ -129,6 +129,7 @@ async function status(u){
 }
 function render(u){
  if(!u.root.isConnected)return
+ const focusTab=u.root.querySelector('.f-tabs :focus')!=null
  u.s=u.vault.state
  u.all=computeFinance(u.s)
  if(u.tab==='summary'&&!u.customDates)u.filter=month()
@@ -136,7 +137,15 @@ function render(u){
  const content=financeView(u)
  u.root.innerHTML='<div role="alert" class="f-alert"></div>'+(u.message?'<p class="f-notice" role="status">'+esc(u.message)+'</p>':'')+content
  if(u.vault.pending)u.root.querySelector('.f-alert').innerHTML='Осталось неотправленное изменение. <button type="button" data-f="retry">Повторить отправку</button>'
+ if(focusTab)u.root.querySelector('.f-tabs [aria-pressed=true]')?.focus({preventScroll:true})
  u.message=''
+}
+function hasDraft(root){
+ return [...root.querySelectorAll('select,input:not([data-statements])')].some(field=>{
+  if(field.type==='checkbox')return field.checked!==field.defaultChecked
+  if(field.tagName==='SELECT')return field.value!==((field.querySelector('[selected]')||field.options[0])?.value??'')
+  return field.value!==field.defaultValue
+ })
 }
 async function submit(u,form,submitter){
  const {form:act,id}=form.dataset,{vault:v}=u
@@ -343,7 +352,9 @@ export function financeController(onSessionEnd){
   const u=current
   if(!u||u.busy)return
   if(!u.open)return mount(u.root,u.disk,u.live)
-  if(u.panel&&!u.vault.pending){
+  // A filter, import destination or connection form can also be edited outside
+  // a panel. Rebuilding its DOM in the background would discard unsaved input.
+  if((u.panel||hasDraft(u.root))&&!u.vault.pending){
    if(!auto)showError(u,Error('Завершите редактирование перед обновлением.'))
    return
   }

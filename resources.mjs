@@ -71,8 +71,8 @@ export function resourcePanel(info){
  const cards=info.error?'<p class="load-missing">'+esc(info.error)+'</p>':
   '<div class="load-cards">'+info.metrics.map(({value,details,label,points})=>
    '<div class="load-card"><div class="load-heading"><strong>'+label+'</strong><b>'+percent(value)+'</b></div>'+
-   meter(value)+'<div class="load-details">'+details.map(d=>'<div>'+esc(d)+'</div>').join('')+'</div>'+trend(points)+'</div>').join('')+
+   meter(value)+trend(points)+'<div class="load-details">'+details.map(d=>'<div>'+esc(d)+'</div>').join('')+'</div></div>').join('')+
   '</div><small>Замеры за последний час, раз в минуту. Среднее и пик рассчитаны по полученным значениям.</small>'
  return '<section class="panel load-panel" aria-label="Ресурсы Queue1407"><div class="load-heading"><h2>'+
-  icon('Activity',20)+'Ресурсы Queue1407</h2>'+(info.time?'<small>Замер в '+esc(info.time)+'</small>':'')+'</div>'+cards+'</section>'
+  icon('Activity')+'Ресурсы Queue1407</h2>'+(info.time?'<small>Замер в '+esc(info.time)+'</small>':'')+'</div>'+cards+'</section>'
 }

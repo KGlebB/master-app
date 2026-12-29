@@ -1,0 +1,57 @@
+/* The only fixed scales for authored UI. Type follows the browser's text size. */
+:root {
+  --s4:4px; --s8:8px; --s12:12px; --s16:16px; --s24:24px; --s32:32px;
+  --r8:8px; --r12:12px; --r20:20px; --pill:999px;
+  --ui-font:Manrope,system-ui,sans-serif;
+  --fs12:.75rem; --fs14:.875rem; --fs16:1rem; --fs20:1.25rem; --fs24:1.5rem; --fs32:2rem;
+  --i16:16px; --i20:20px; --i24:24px;
+  --h32:32px; --h44:44px; --h56:56px;
+  --compact:var(--h32);
+  --ink:#152338; --muted:#50647b; --line:#213e6317;
+  --blue:#1559d7; --light:#e6f0ff; --bg:#f3f6fb; --surface:#fff;
+  --accent-fill:linear-gradient(156deg,#397ffe,#1e62e4 52%,#1e53cb);
+  --accent-shadow:inset 0 1px 1px #ffffff70,inset 0 -1px 1px #123fa040,0 2px 4px #123f9921,0 8px 16px -8px #1249c362;
+  --glass:rgb(251 253 255 / .72);
+  --glass-fill:linear-gradient(153deg,#ffffff69,#ffffff00 46%,#bdd8ff17),var(--glass);
+  --glass-blur:blur(22px) saturate(165%);
+  --shadow:0 2px 4px #243f6505,0 12px 32px -16px #294f7e1c;
+  --glass-shadow:inset 0 0 0 1px #ffffffa8,inset 0 1px 1px #fff,inset 0 -2px 4px #638bc11a,
+    0 0 0 1px #355f980a,0 2px 4px #233e6f08,0 12px 24px -12px #274a7d30;
+  --elevation:0 12px 32px #132d561b,0 1px 4px #132d560d;
+  --gap:var(--s16); --pad:var(--s24);
+  --rail-x:max(var(--s16),env(safe-area-inset-left));
+  --left:calc(var(--rail-x) + var(--h44) + var(--s8) * 2);
+  --dock-h:0px; --header-h:calc(var(--h44) + var(--s24) * 2);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+  --viewport-h:calc(100dvh - var(--safe-top) - var(--safe-bottom));
+  --safe-top:env(safe-area-inset-top,0px);
+  --spring:360ms cubic-bezier(.2,.85,.22,1.07);
+}
+@supports (animation-timing-function:linear(0,1)) {
+  :root{--spring:420ms linear(0,.068,.215,.387,.551,.691,.803,.886,.944,.982,1.004,1.014,1.017,1.016,1.013,1.009,1.006,1.003,1)}
+}
+@media (any-pointer:coarse),(max-width:760px) {
+  :root{--compact:var(--h44)}
+}
+@media(max-width:760px) {
+  :root{--pad:var(--s16);--gap:var(--s12)}
+}
+@media(max-width:480px) {
+  :root{--left:0px;--dock-h:calc(var(--h56) + var(--s32) + var(--safe-bottom))}
+}
+@media(prefers-reduced-motion:reduce) {
+  :root{--spring:0s linear}
+}
+@supports not (backdrop-filter:blur(1px)) {
+  :root{--glass:#fbfcff;--glass-fill:var(--surface);--glass-blur:none}
+}
+@media(prefers-reduced-transparency:reduce){:root{--glass:#fff;--glass-fill:var(--surface);--glass-blur:none}}
+@media(prefers-contrast:more) {
+  :root{--glass:#fff;--glass-fill:var(--surface);--glass-blur:none;--line:#73829b;--muted:#354761}
+}
+
+/* The non-Apple WebKit port can measure different Manrope weights but
+   rasterise every face at the thinnest weight. Use native faces there. */
+@supports (-webkit-hyphens:auto) and (not (font:-apple-system-body)){
+  :root{--ui-font:system-ui,sans-serif}
+}

@@ -1,6 +1,6 @@
 import {agentGroups,planningGroups} from './lib/home-groups.mjs'
 import {dotFilter} from './lib/assignment-notices.mjs'
-import {badge,btn,empty,esc,fieldName,icon,plural,sections,tileTitle,title} from './components.mjs'
+import {badge,btn,empty,esc,fieldName,icon,plural,sections,title} from './components.mjs'
 import {assignmentRow,taskRow} from './planning.mjs'
 
 const headings={
@@ -15,7 +15,7 @@ const labels={
 }
 function problemLabel(items,state){
  const n=items.length
- if(items.every(t=>t.kind==='exchangeFailed'))return icon('CloudOff',22)+'<span>Сбой обмена</span>'
+ if(items.every(t=>t.kind==='exchangeFailed'))return icon('CloudOff')+'<span>Сбой обмена</span>'
  if(items.every(t=>t.kind==='exchangeError'))return '<b>'+n+'</b> <span>'+
   plural(n,['запись не принята','записи не приняты','записей не принято'])+'</span>'
  const conflicts=new Set(state.conflicts?.filter(c=>c.kind==='task').map(c=>c.recordId))
@@ -35,10 +35,10 @@ function more(groups){
  return '<button type="button" class="home-more" data-act="homeGroup" data-value="more" data-count="'+count+
   '" data-groups="'+groups.map(g=>g.key).join(',')+'">Ещё '+count+noun+'</button>'
 }
-function tile(page,image,groups,state){
- const name=sections[page][0]
- return '<section class="tile destination home-summary '+page+'" aria-label="'+name+'">'+
-  btn('go',tileTitle(name)+'<img src="./assets/'+image+'.svg" alt="">','home-title',page)+
+function tile(page,groups,state){
+ const [name,symbol]=sections[page]
+ return '<section class="tile home-summary '+page+'" aria-label="'+name+'">'+
+  btn('go',icon(symbol)+'<span class="tile-title">'+name+'</span>','home-title',page)+
   '<div class="home-metrics">'+(groups.length?groups.slice(0,2).map(g=>metric(g,state)).join(''):'<p>Нет открытых задач</p>')+
   (page==='log'&&groups.length>2?more(groups.slice(2)):'')+'</div></section>'
 }
@@ -47,7 +47,7 @@ export function homeTiles(state,ui){
  const agents=agentGroups(state,ui)
  const normal=g=>g.key==='doing'||g.key==='todo'
  const attention=agents.filter(g=>!normal(g)&&g.items.length)
- return tile('plan','folders',plan,state)+tile('log','orbit',attention.length?attention:agents.filter(normal),state)
+ return tile('plan',plan,state)+tile('log',attention.length?attention:agents.filter(normal),state)
 }
 
 export function proposalRow(row){
@@ -62,7 +62,7 @@ export function assignmentReasons(t,state,ui,actions=false){
  const lines=[]
  for(const c of state.conflicts||[])if(c.kind==='task'&&c.recordId===t.id){
   const field=esc(fieldName(c.field))
-  lines.push(actions?btn('conflict',icon('GitBranch',16)+'Выбрать версию · '+field,'textlink',c.id):
+  lines.push(actions?btn('conflict',icon('GitBranch','sm')+'Выбрать версию · '+field,'textlink',c.id):
    '<span>Конфликт · '+field+'</span>')
  }
  for(const i of state.issues||[])if(i.kind==='task'&&i.id===t.id)lines.push('<span>'+esc(i.message)+'</span>')
@@ -76,7 +76,7 @@ function exchangeWarning(files=[]){
   (failed?'Сбой обмена с dot':'Не приняты записи dot')+'</h3>'+
   (failed?'<p>Не удалось проверить папку dot на Яндекс Диске.</p>':files.map(f=>
    '<p><strong>'+esc(f.key)+'</strong> · '+esc(f.message)+'</p>').join(''))+
-  btn('refresh',icon('RefreshCw',16)+'Повторить синхронизацию','outline')+'</div>'
+  btn('refresh',icon('RefreshCw','sm')+'Повторить синхронизацию','outline')+'</div>'
 }
 function problemList(items,state,ui){
  const tasks=items.filter(t=>t.owner==='dot')
@@ -96,8 +96,8 @@ export function selectionPage(state,ui){
  const groups=ui.page==='plan'?planningGroups(state):agentGroups(state,ui)
  const chosen=groups.filter(g=>ui.homeSelection.keys.includes(g.key))
  return '<div class="home-selection"><div class="selection-nav">'+
-  btn('homeBack',icon('ArrowLeft',17)+'На главную','textlink')+
-  btn('homeSection','Весь раздел'+icon('ArrowUpRight',16),'outline')+'</div>'+
+  btn('homeBack',icon('ArrowLeft','sm')+'На главную','textlink')+
+  btn('homeSection','Весь раздел'+icon('ArrowUpRight','sm'),'outline')+'</div>'+
   chosen.map(g=>{
    const unavailable=g.key==='pending'&&ui.live&&ui.dot?.failed
    return '<section class="panel" data-group="'+g.key+'">'+title(headings[g.key]+(unavailable?'':badge(g.items.length)))+

@@ -104,7 +104,7 @@ jobs:
           assert.deepEqual(values(render('service'),'serviceTab'),['backups','overview','settings'])
           assert.ok(render('service',undefined,undefined,'backups').includes(meta.name))
           assert.ok(render('service',undefined,undefined,'settings').includes('data-act="zone"'))
-          assert.ok(render('rental').includes('<h1>Аренда сервера'))
+          assert.match(render('rental'),/<h1\b[^>]*>Аренда сервера<\/h1>/)
           assert.deepEqual(values(render('rental'),'serviceTab'),[])
           for(const view of ['tree','dates']){
             const plan=render('plan',view)

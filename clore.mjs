@@ -89,12 +89,12 @@ export function rentalStatus(health,now=Date.now()){
 }
 
 function badge(info){
- return '<span class="rental-status '+info.tone+'">'+icon(info.tone==='ok'?'CircleCheck':'TriangleAlert',14)+esc(info.status)+'</span>'
+ return '<span class="rental-status '+info.tone+'">'+icon(info.tone==='ok'?'CircleCheck':'TriangleAlert','sm')+esc(info.status)+'</span>'
 }
 function amounts(info){
  if(!info.term)return ''
  const row=(title,value)=>'<span class="rental-amount'+(value.urgent?' urgent':'')+'"><span>'+title+'</span><b>'+
-   (value.urgent?icon('TriangleAlert',15):'')+esc(value.text)+'</b></span>'
+   (value.urgent?icon('TriangleAlert','sm'):'')+esc(value.text)+'</b></span>'
  return row('До конца периода',info.term)+row('Запас средств',info.funds)
 }
 export function rentalTile(info){
@@ -108,9 +108,9 @@ export function rentalPanel(info,settings){
   timeZone:settings.timeZone||undefined,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'
  }):'Нет данных'
  const field=(label,text)=>'<div><dt>'+label+'</dt><dd>'+esc(text)+'</dd></div>'
- const warnings=info.alerts.map(message=>'<p class="rental-alert">'+icon('TriangleAlert',16)+esc(message)+'</p>').join('')
+ const warnings=info.alerts.map(message=>'<p class="rental-alert">'+icon('TriangleAlert','sm')+esc(message)+'</p>').join('')
  return '<section class="panel rental-panel" aria-label="Мониторинг Clore.ai">'+
-  '<div class="rental-label"><h2>'+icon('Server',20)+'Clore.ai'+(info.orderId?' · №'+info.orderId:'')+'</h2>'+badge(info)+'</div>'+
+  '<div class="rental-label"><h2>'+icon('Server')+'Clore.ai'+(info.orderId?' · №'+info.orderId:'')+'</h2>'+badge(info)+'</div>'+
   (info.term?'<div class="rental-metrics">'+amounts(info)+'</div>':'')+warnings+
   '<dl>'+field('Отчёт Queue1407',date(info.run))+field('Проверка Clore.ai',date(info.checked))+
   (info.term?field('Конец периода',info.spot?'Без фиксированного срока':date(info.end))+

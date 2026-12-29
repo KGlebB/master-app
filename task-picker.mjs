@@ -22,9 +22,9 @@ function selection(search,field,draft){
    (task?.title||id)+(entry?.duplicate?' · '+id:'')
   const warning=field==='parentId'&&task?.status==='done'?
    '<div class="advisory">Родительская задача завершена. Чтобы вернуть подзадачу в работу, сначала откройте родительскую.'+
-   btn('editTask',icon('CircleCheck',15)+esc(task.title)+(task.archived?' · Архив':''),'notice',id)+'</div>':''
+   btn('editTask',icon('CircleCheck','sm')+esc(task.title)+(task.archived?' · Архив':''),'notice',id)+'</div>':''
   return hidden+'<div class="picker-choice">'+caption(entry,id)+
-   '<button type="button" data-remove="'+esc(id)+'" aria-label="'+esc(label)+'" title="Убрать">'+icon('X',17)+'</button></div>'+warning
+   '<button type="button" class="ib" data-remove="'+esc(id)+'" aria-label="'+esc(label)+'" title="Убрать">'+icon('X','sm')+'</button></div>'+warning
  }).join('')
 }
 
@@ -34,7 +34,7 @@ export function taskPickers(state,t,key,parentId){
   const id='pick-'+field
   return '<div class="task-picker" data-picker="'+field+'"><label for="'+id+'">'+label+'</label>'+
    '<div class="picker-selected">'+selection(search,field,draft)+'</div>'+
-   '<div class="picker-search">'+icon('Search',17)+'<input type="text" id="'+id+'" role="combobox" '+
+   '<div class="picker-search">'+icon('Search','sm')+'<input type="text" id="'+id+'" role="combobox" '+
    'aria-autocomplete="list" aria-expanded="false" aria-controls="'+id+'-list" autocomplete="off" '+
    'placeholder="Поиск по названию задачи"></div>'+
    '<div role="listbox" id="'+id+'-list" aria-label="'+label+'" hidden></div>'+
@@ -102,7 +102,7 @@ export function mountTaskPickers(form,state,t,key,parentId){
     return
    }
    list.innerHTML=matches.map((entry,i)=>'<div role="option" aria-selected="false" id="'+list.id+'-'+i+
-    '" data-pick="'+esc(entry.task.id)+'">'+caption(entry,entry.task.id)+icon('Plus',16)+'</div>').join('')
+    '" data-pick="'+esc(entry.task.id)+'">'+caption(entry,entry.task.id)+icon('Plus','sm')+'</div>').join('')
    list.hidden=false
    input.setAttribute('aria-expanded','true')
   }
