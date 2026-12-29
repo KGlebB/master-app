@@ -20,6 +20,7 @@ import {togglePush,pushStatus} from './lib/notifications.mjs'
 import {nextRentalBoundary} from './clore.mjs'
 import {resourceMaxAge} from './resources.mjs'
 import {beforeCalendarRender,afterCalendarRender,calendarNavigate,updateCalendarClocks} from './calendar.mjs'
+import {noteController} from './note-controller.mjs'
 import {calendarController} from './calendar-controller.mjs'
 import {esc,icon,btn,ib,link,statuses,assignmentStatuses,priorities,agents,owners,sections,options,dateTime,empty,taskRow,events,eventTitle,attention,isDotConflict,dashboard,today,dot} from './views.mjs'
 
@@ -35,12 +36,17 @@ const project=v=>db.state.projects.find(p=>p.id===v)
 function render(){
  if(!db)return
  const position=beforeCalendarRender(app)
+ const query=document.activeElement?.id==='note-query'?document.activeElement:null
  const preserve=app.dataset.page===ui.page&&['home','service','rental'].includes(ui.page)
  const active=preserve&&app.contains(document.activeElement)?document.activeElement:null
  const top=window.scrollY
  app.dataset.page=ui.page
  app.innerHTML=dashboard(db.state,ui)
  afterCalendarRender(app,position)
+ if(query&&$('#note-query')&&!notebook.open&&!modal.open){
+  $('#note-query').focus({preventScroll:true})
+  $('#note-query').setSelectionRange(query.selectionStart,query.selectionEnd)
+ }
  if(preserve){
   if(active?.dataset.act&&!modal.open){
    const scope=app.querySelector(active.closest('article')?'article':active.closest('aside')?'aside':'header')
@@ -51,6 +57,7 @@ function render(){
   if(window.scrollY!==top)window.scrollTo(0,top)
  }
 }
+const notebook=noteController({ui,dialog:$('#note-dialog'),modal,show,toast,guarded,render})
 const calendar=calendarController({ui,modal,show,render,guarded,toast,go,state:()=>db.state})
 function toast(msg,permanent=false){
  clearTimeout(toastTimer)
@@ -431,11 +438,13 @@ async function sync(){
  try{if(ui.recovery)await db.init();else await db.refresh();ui.recovery=false;ui.read=new Date();ui.failed=''}
  catch(e){ui.failed=e.message;throw e}
  finally{render()}
- await Promise.all([exchangeDot(),calendar.refresh(adapter)])
+ notebook.start(adapter)
+ await Promise.all([exchangeDot(),calendar.refresh(adapter),notebook.refresh().catch(()=>{})])
  if(ui.page==='service')await serviceInfo()
  else await updateHealth()
 }
 function go(page,tab='overview'){
+ notebook.leave()
  modal.close()
  document.body.classList.remove('menu')
  ui.page=page
@@ -443,7 +452,8 @@ function go(page,tab='overview'){
  document.title=sections[page][0]+' · Мастер-апп'
  render()
  window.scrollTo(0,0)
- if(page==='service')serviceInfo().catch(failure)
+ if(page==='notes')notebook.enter()
+ else if(page==='service')serviceInfo().catch(failure)
  else if(showsResources())updateHealth(page==='rental').catch(failure)
 }
 function selectServiceTab(tab){
@@ -545,6 +555,7 @@ function allEvents(limit=40){
 const actions={
  ...historyActions(ui,render),
  ...calendar.actions,
+ ...notebook.actions,
  menu:()=>document.body.classList.toggle('menu'),close:()=>modal.close(),
  serviceTab:selectServiceTab,
  go:v=>{
@@ -643,7 +654,7 @@ document.addEventListener('keydown',e=>{
   if(Number.isInteger(index)){e.preventDefault();selectServiceTab(choices[index].dataset.value);return}
  }
  if(e.key==='Escape')document.body.classList.remove('menu')
- if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();if(db&&!ui.recovery&&!modal.open&&!busy)search()}
+ if(!notebook.open&&(e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();if(db&&!ui.recovery&&!modal.open&&!busy)search()}
 })
 app.onchange=e=>{
  if(e.target.id==='calDate'&&calendarNavigate('calDate',e.target.value,ui,db.state))render()
@@ -708,7 +719,7 @@ async function start(){
  }catch{}
  if(!ui.recovery)ui.read=new Date()
  go(ui.recovery?'service':'home')
- if(!ui.recovery)calendar.refresh(adapter,true)
+ if(!ui.recovery){calendar.refresh(adapter,true);notebook.start(adapter)}
  if(!ui.recovery)route()
  if(!ui.recovery)exchangeDot()
  window.addEventListener('hashchange',route)
@@ -722,7 +733,7 @@ async function start(){
    const {type,hash,until}=event.data||{}
    const port=event.ports?.[0]
    if(!port||type!=='masterapp-open'||event.source?.scriptURL!==redirect+'sw.js')return
-   if(!Number.isFinite(until)||until<Date.now()||busy||modal.open||ui.recovery||
+   if(!Number.isFinite(until)||until<Date.now()||busy||modal.open||notebook.open||ui.recovery||
       typeof hash!=='string'||!/^#(?:home|(?:task|calendar\/changes)\/[\w-]{1,128})$/.test(hash)){
     port.postMessage(false)
     return

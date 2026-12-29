@@ -171,7 +171,7 @@ main.recovery{margin:0 auto;max-width:1060px}
 @media(max-width:500px){.signin{padding:0 21px 23px}.signin h1{font-size:22px}.vista{height:115px}.signin .brand{font-size:19px}.signin small{font-size:11px}.signin .primary{font-size:14px}}
 /* The home menu responds to its own available width, including when the sidebar is open. */
 article:has(.bento){container-type:inline-size}
-.bento{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"calendar calendar attention" "plan plan log" "activity activity status";gap:clamp(15px,1.9cqw,24px)}
+.bento{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"calendar calendar attention" "plan log notebook" "activity activity status";gap:clamp(15px,1.9cqw,24px)}
 .tile{--inset:clamp(20px,2.25cqw,30px);border-radius:22px;padding:var(--inset);min-width:0;position:relative;background:white;border:1px solid var(--line);box-shadow:0 3px 12px #1d396004;overflow:hidden}
 button.tile{display:flex;align-items:stretch;flex-direction:column;justify-content:space-between;transition:transform .18s ease,box-shadow .18s,border-color .18s}
 .tile-title{display:flex;align-items:center;justify-content:space-between;gap:7px;letter-spacing:-.035em;font-size:clamp(18px,1.86cqw,24px);font-weight:780;line-height:1.25;z-index:1}
@@ -330,7 +330,7 @@ button.tile{display:flex;align-items:stretch;flex-direction:column;justify-conte
  .status-cards .tile-title{font-size:16px}.calendar{min-height:195px}.activity .title h2{font-size:17px}
 }
 @container (max-width:760px){
- .bento{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"calendar calendar" "attention attention" "plan log" "activity activity" "status status";gap:13px}
+ .bento{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"calendar calendar" "attention attention" "notebook notebook" "plan log" "activity activity" "status status";gap:13px}
  .calendar{min-height:180px;justify-content:center;background-size:100% 100%}
  .attention{min-height:74px;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;padding:13px 18px 13px 76px;gap:12px}
  .attention .figure{margin:0;display:block;order:2}

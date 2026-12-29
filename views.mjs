@@ -6,6 +6,7 @@ import {scopeName} from './lib/planning.mjs'
 import {planning,taskRow,workList} from './planning.mjs'
 import {rentalStatus} from './clore.mjs'
 import {rentalPage,servicePage,serviceIssues,staleReport,statusCards} from './service.mjs'
+import {noteTile,notesPage} from './notes.mjs'
 import {calendarHome,calendarPage} from './calendar.mjs'
 import {esc,icon,btn,ib,link,statuses,assignmentStatuses,agents,sections,dateTime,empty,open,ordered,isAttention,dateInZone,today,dueText,tabs,title,badge} from './components.mjs'
 export * from './components.mjs'
@@ -84,6 +85,7 @@ function home(state,ui,alerts){
    '<span class="figure"><b>'+alerts.n+'</b><span>'+important+'</span></span><img src="./assets/bell.svg" alt="">','tile destination attention'+(alerts.n?' raised':''))+
   tile('plan',projects,plural(projects,['активный проект','активных проекта','активных проектов'])+' · '+areas+' '+plural(areas,['направление','направления','направлений']),'folders')+
   tile('log',team.length,team.map(a=>a.name).join(', '),'orbit')+
+  noteTile(ui)+
   '<section class="tile activity">'+title('Последние события',btn('allEvents','Все'+icon('ArrowRight',15),'textlink','','Вся история'))+
   (recent.length?events(recent,state,true):empty('Здесь появятся первые изменения','History'))+'</section>'+
   statusCards(state,ui,alerts.rental,tileTitle)+'</div>'
@@ -134,8 +136,8 @@ export function dashboard(state,ui){
  btn('refresh','Повторить','textlink')+btn('connect','Войти заново','textlink')+'</div><article>'+servicePage(state,ui)+'</article></main>'
  const alerts=attention(state,ui)
  const page=ui.page
- const action=({home:['create','Создать'],calendar:['calNew','Добавить дело'],plan:['create','Создать'],log:['addEvent','Добавить запись']})[page]||['refresh','Обновить']
- const content=({home,calendar:calendarPage,plan:planning,log:logPage,service:servicePage,rental:rentalPage})[page](state,ui,alerts)
+ const action=({home:['create','Создать'],calendar:['calNew','Добавить дело'],plan:['create','Создать'],notes:['noteNew','Новая заметка'],log:['addEvent','Добавить запись']})[page]||['refresh','Обновить']
+ const content=({home,calendar:calendarPage,plan:planning,notes:notesPage,log:logPage,service:servicePage,rental:rentalPage})[page](state,ui,alerts)
  return '<aside><div class="brand"><img src="./mark.svg" width="35" height="35" alt="">Мастер-апп</div><nav>'+
  Object.entries(sections).map(([k,[name,n]])=>btn('go',icon(n,19)+name,k===page?'current':'',k)).join('')+
  '</nav><footer>'+btn('go',icon(ui.live?'CloudCheck':'Monitor',18)+(ui.live?'Яндекс Диск':'Демо-режим'),'mode','service')+

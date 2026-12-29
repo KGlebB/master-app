@@ -90,7 +90,11 @@ function backups(state,ui){
   panel('Календарь','CalendarDays',
    (ui.health?.calendarBackupAt?field('Фоновая копия',dateTime(ui.health.calendarBackupAt)):'')+
    '<p>Записи календаря и расписание восстанавливаются отдельно от задач.</p>'+
-   btn('calBackups','Копии календаря','outline'))
+   btn('calBackups','Копии календаря','outline'))+
+  panel('Заметки','NotebookText',
+   (ui.health?.notesBackupAt?field('Фоновая копия',dateTime(ui.health.notesBackupAt)):'')+
+   '<p>Копия включает текст заметок, их версии и внутренние ссылки.</p>'+
+   '<div class="actions">'+btn('noteBackup',icon('CloudUpload',16)+'Создать копию заметок','outline')+btn('noteBackups','Копии заметок','textlink')+'</div>')
 }
 
 function settings(state,ui){
