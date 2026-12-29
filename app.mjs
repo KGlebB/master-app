@@ -3,6 +3,7 @@ import {scopeOptions,scopeName,byTitle,taskWarnings} from './lib/planning.mjs'
 import {reportInfo} from './planning.mjs'
 import {taskPickers,mountTaskPickers} from './task-picker.mjs'
 import {historyActions} from './assignment-history.mjs'
+import {completionKey,dotNotice} from './lib/assignment-notices.mjs'
 import {priorityControl,mountPriority,priorityPatch,dateFields,mountDateFields,updateDue,taskPatch} from './task-fields.mjs'
 import {combineDue,priorityValue} from './lib/schedule.mjs'
 import {latestReport} from './lib/dot-entry.mjs'
@@ -20,11 +21,12 @@ import {nextRentalBoundary} from './clore.mjs'
 import {resourceMaxAge} from './resources.mjs'
 import {beforeCalendarRender,afterCalendarRender,calendarNavigate,updateCalendarClocks} from './calendar.mjs'
 import {calendarController} from './calendar-controller.mjs'
-import {esc,icon,btn,ib,link,statuses,assignmentStatuses,priorities,agents,owners,sections,options,dateTime,empty,taskRow,events,eventTitle,attention,dashboard,today,dot} from './views.mjs'
+import {esc,icon,btn,ib,link,statuses,assignmentStatuses,priorities,agents,owners,sections,options,dateTime,empty,taskRow,events,eventTitle,attention,isDotConflict,dashboard,today,dot} from './views.mjs'
 
 const $=sel=>document.querySelector(sel),app=$('#app'),modal=$('#modal')
 const ui={page:'home',filter:'active',scope:'',view:getView(),collapsed:new Set(),agent:'dot',log:'assignments',agentFilter:'all',limit:60,live:false,read:null,write:null,failed:'',health:null,backups:null,backupLimit:5}
 const quickLoginKey='masterapp.quick-login.v1'
+const dotReadKey='masterapp.dot.completions.v1'
 try{ui.quickLogin=localStorage.getItem(quickLoginKey)==='yes'}catch{}
 let adapter,db,toastTimer,busy=false,formAction
 const id=()=>crypto.randomUUID()
@@ -94,7 +96,7 @@ function saved(message){
  modal.close()
  render()
  exchangeDot()
- toast(db.state.conflicts.length?'Есть разногласия. Выберите значение в уведомлениях.':message||(ui.live?'Сохранено на Диске':'Сохранено в деморежиме этой вкладки'))
+ toast(db.state.conflicts.some(c=>!isDotConflict(db.state,c))?'Есть разногласия. Выберите значение в уведомлениях.':message||(ui.live?'Сохранено на Диске':'Сохранено в деморежиме этой вкладки'))
 }
 function prepareWarning(notes){
  return new Promise(resolve=>{
@@ -195,6 +197,11 @@ function editTask(t={},preset='me',scope=selectedScope(),parentId=''){
   moreFields(t)+(t.id?'<div class="boxid">ID '+esc(t.id)+' '+link(t.url)+'</div>'+btn('history',icon('History',16)+'История','textlink',t.id):''),
   saveForm('task',key,t.id?t:undefined,(d,a)=>({...taskPatch(d,t),...(!t.id?{owner}:{}),...(agent?{}:{afterIds:a.getAll('afterIds').sort()})})),
   t.id?'Сохранить':agent?'Создать поручение':parentId?'Создать подзадачу':'Создать задачу',archive(t,'task'))
+ if(dotNotice(t)&&t.status==='done'){
+  ui.dotRead.add(completionKey(t))
+  if(ui.live)try{localStorage.setItem(dotReadKey,JSON.stringify([...ui.dotRead]))}catch{}
+  render()
+ }
  const form=modal.querySelector('form')
  mountDateFields(form,t,db.state.settings)
  mountPriority(form)
@@ -693,6 +700,12 @@ async function start(){
   }
   return welcome()
  }
+ ui.dotRead=new Set()
+ ui.dotDoneSince=new Date().toISOString()
+ if(ui.live)try{
+  const stored=JSON.parse(localStorage.getItem(dotReadKey))
+  if(Array.isArray(stored))ui.dotRead=new Set(stored.filter(k=>typeof k==='string'))
+ }catch{}
  if(!ui.recovery)ui.read=new Date()
  go(ui.recovery?'service':'home')
  if(!ui.recovery)calendar.refresh(adapter,true)

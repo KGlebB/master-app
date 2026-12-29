@@ -1,4 +1,5 @@
 import {dateKey} from './lib/local.mjs'
+import {dotFilter} from './lib/assignment-notices.mjs'
 import {clockTime,pastDue} from './lib/schedule.mjs'
 import {placementOf} from './lib/relations.mjs'
 import {scopeName} from './lib/planning.mjs'
@@ -29,14 +30,18 @@ export function events(items,state,compact=false){
    (e.notes?'<span class="excerpt">'+esc(e.notes)+'</span>':'')+'</span>','event',e.id)
  }).join('')||empty('Пока нет событий','Activity')
 }
+const dotRecord=(state,kind,id)=>kind==='task'&&state.tasks.some(t=>t.id===id&&t.owner==='dot')
+export const isDotConflict=(state,c)=>dotRecord(state,c.kind,c.recordId)
 export function attention(state,ui,full=false){
  const day=today(state.settings)
  const time=clockTime(state.settings)
- const items=ordered(state.tasks.filter(t=>isAttention(t,day,time)))
- const warnings=state.conflicts.map(c=>btn('conflict',icon('TriangleAlert')+'Выбрать версию поля','notice',c.id))
+ const notifyDot=dotFilter(state,ui.health?.dotDoneSince||ui.dotDoneSince,ui.dotRead)
+ const items=ordered(state.tasks.filter(t=>t.owner==='dot'?notifyDot(t):isAttention(t,day,time)))
+ const warnings=state.conflicts.filter(c=>!isDotConflict(state,c)).map(c=>btn('conflict',icon('TriangleAlert')+'Выбрать версию поля','notice',c.id))
  if(ui.calendar?.unread)warnings.push(btn('calChanges',icon('CalendarDays')+'Изменения расписания ПсковГУ · '+ui.calendar.unread,'notice'))
  if(ui.calendar?.conflicts?.length)warnings.push(btn('calConflicts',icon('TriangleAlert')+'Выбрать версию записи календаря','notice'))
  for(const issue of state.issues||[]){
+  if(dotRecord(state,issue.kind,issue.id))continue
   const target=({task:'editTask',project:'editProject',milestone:'editMilestone'})[issue.kind]
   const record=[...state.tasks,...state.projects,...state.milestones].find(t=>t.id===issue.id)
   warnings.push(btn(target||'go',icon('TriangleAlert')+esc((record?.title||'Связи')+' · '+issue.message),'notice',target?issue.id:'log'))
@@ -53,10 +58,11 @@ export function attention(state,ui,full=false){
  if(issues.copies)warnings.push(btn('serviceTab',icon('CircleAlert')+'Проверьте резервные копии','notice','backups'))
  if(ui.pushError)warnings.push(btn('serviceTab',icon('CircleAlert')+'Проверьте push-уведомления','notice','settings'))
  const lines=items.map(t=>{
-  const [kind,reason,symbol]=t.status==='error'?['late','Ошибка','CircleAlert']:pastDue(t.due,day,time)?['late','Срок истёк · '+dueText(t.due,day).toLowerCase(),'Clock3']:t.status==='waiting'&&t.owner==='dot'?['wait','dot ждёт ответа','MessagesSquare']:['doing','Срок сегодня','CalendarDays']
+  const [kind,reason,symbol]=t.owner==='dot'?
+   (t.status==='done'?['done','dot выполнил поручение','CheckCheck']:['wait','dot ждёт вашего ответа','MessagesSquare']):
+   t.status==='error'?['late','Ошибка','CircleAlert']:pastDue(t.due,day,time)?['late','Срок истёк · '+dueText(t.due,day).toLowerCase(),'Clock3']:['doing','Срок сегодня','CalendarDays']
   const projects=full&&placementOf(t)?esc(scopeName(state,placementOf(t))):''
-  const prefix=agents[t.owner]&&t.status!=='waiting'?agents[t.owner].name+' · ':''
-  return btn('editTask','<span class="round '+kind+'">'+icon(symbol,18)+'</span><span class="eventbody"><strong>'+esc(t.title)+'</strong><small class="'+kind+'">'+esc(prefix+reason)+'</small>'+(projects?'<small>'+projects+'</small>':'')+'</span>'+icon('ChevronRight',16),'notice',t.id)
+  return btn('editTask','<span class="round '+kind+'">'+icon(symbol,18)+'</span><span class="eventbody"><strong>'+esc(t.title)+'</strong><small class="'+kind+'">'+esc(reason)+'</small>'+(projects?'<small>'+projects+'</small>':'')+'</span>'+icon('ChevronRight',16),'notice',t.id)
  })
  const data=warnings.concat(lines)
  return {n:data.length,rental,html:data.slice(0,full?undefined:2).join('')||empty('Всё в порядке','CheckCheck')}
@@ -99,6 +105,12 @@ function exchangePanel(ui){
 function logPage(state,ui){
  const agentId=ui.agent||'dot',agent=agents[agentId]
  const assignments=state.tasks.filter(t=>t.owner===agentId)
+ const byId=new Map(assignments.map(t=>[t.id,t]))
+ const fixes=state.conflicts.filter(c=>c.kind==='task'&&byId.has(c.recordId)).map(c=>
+  btn('conflict',icon('GitBranch')+'Выбрать версию · '+esc(byId.get(c.recordId).title),'notice',c.id))
+ for(const issue of state.issues||[])if(issue.kind==='task'&&byId.has(issue.id)){
+  fixes.push(btn('editTask',icon('GitBranch')+esc(byId.get(issue.id).title+' · '+issue.message),'notice',issue.id))
+ }
  const active=assignments.filter(open)
  const waiting=active.filter(t=>t.status==='waiting').length
  const journal=ui.log==='journal'
@@ -113,7 +125,7 @@ function logPage(state,ui){
   btn('agent',esc(profile.name),key===agentId?'current':'',key)).join('')+'</div>':''
  return roster+'<section class="panel log"><div class="agent-heading"><img alt="" src="./'+agent.image+'"><div><h2>'+esc(agent.name)+'</h2><span>Открыто поручений — '+active.length+' · Ждут ответа — '+waiting+'</span></div>'+
  btn('agentHelp',icon('CircleHelp',17)+'Как работает '+esc(agent.name),'textlink',agentId)+'</div>'+
- exchangePanel(ui)+
+ exchangePanel(ui)+fixes.join('')+
  '<div class="agent-bar">'+tabs('log',{assignments:'Поручения',journal:'Журнал'},journal?'journal':'assignments')+
  btn('addAssignment',icon('Plus',16)+'Новое поручение','outline',agentId)+'</div>'+contents+'</section>'
 }

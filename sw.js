@@ -12,7 +12,9 @@ self.addEventListener('push', event => {
   const count = Number.isSafeInteger(payload?.count) && payload.count > 0 ? ' Изменений — ' + payload.count + '.' : '';
   event.waitUntil(self.registration.showNotification('Мастер-апп', {
     body: probe ? 'Проверка уведомлений календаря. Откройте тестовую сводку. Расписание сохранено без изменений.' :
-      revision ? 'Обновилось расписание ПсковГУ.' + count + ' Откройте календарь для просмотра.' : 'Есть событие, требующее внимания.',
+      revision ? 'Обновилось расписание ПсковГУ.' + count + ' Откройте календарь для просмотра.' :
+      taskId && payload.kind === 'dot-waiting' ? 'dot ждёт вашего ответа.' :
+      taskId && payload.kind === 'dot-done' ? 'dot выполнил поручение.' : 'Есть событие, требующее внимания.',
     tag: 'master-app-' + (id || taskId || 'notice'),
     data: revision ? { revision } : { taskId },
     lang: 'ru',
