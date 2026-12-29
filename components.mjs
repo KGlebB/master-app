@@ -40,3 +40,6 @@ export function dueText(due,day){
 export const tabs=(action,items,selected)=>'<div class="tabs">'+Object.entries(items).map(([k,v])=>btn(action,v,selected===k?'selected':'',k)).join('')+'</div>'
 export const title=(s,right='')=>'<div class="title"><h2>'+s+'</h2>'+right+'</div>'
 export const badge=n=>'<span class="badge">'+n+'</span>'
+export const plural=(n,forms)=>forms[n%100>=11&&n%100<=14?2:n%10===1?0:n%10>=2&&n%10<=4?1:2]
+export const tileTitle=label=>'<span class="tile-title">'+label+'<span class="jump">'+icon('ArrowUpRight',18)+'</span></span>'
+export const fieldName=field=>({title:'Название',due:'Срок',owner:'Исполнитель',priority:'Приоритет',notes:'Описание',projectIds:'Проекты',placement:'Привязка',activityId:'Деятельность',projectId:'Проект',parentId:'Родитель',afterIds:'Блокирующие задачи',taskIds:'Задачи вехи',achievedAt:'Дата достижения',status:'Статус',url:'Ссылка',archived:'Архив',stage:'Этап',timeZone:'Часовой пояс'})[field]||field

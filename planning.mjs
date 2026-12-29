@@ -32,7 +32,7 @@ export function reportInfo(r,done=false,now=Date.now()){
   '<svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30"/>'+(pct?'<circle cx="36" cy="36" r="30" pathLength="100" stroke-dasharray="'+pct+' 100"/>':'')+'</svg>'+
   '<b>'+(pct==null?'—':pct+'%')+'</b></div><div class="numbers">'+metric('Активно',active)+metric('До результата',eta)+'</div></div>'
 }
-function assignmentRow(t,state,ui){
+export function assignmentRow(t,state,ui,details=''){
  const r=latestReport(state,t.id),done=t.status==='done'
  const reportStatus=r?'Отчёт · '+dateTime(r.at):'Нет оценки'
  const day=today(state.settings)
@@ -40,7 +40,7 @@ function assignmentRow(t,state,ui){
  btn('toggle',done?icon('Check',14):'','check',t.id,(done?'Открыть повторно — ':'Завершить — ')+t.title)+
  btn('editTask','<strong>'+esc(t.title)+'</strong>','itemname',t.id)+
  '<span class="tag s-'+t.status+'">'+assignmentStatuses[t.status]+'</span>'+ib('editTask','Ellipsis','Действия с поручением',t.id)+'</div>'+
- '<div class="assignment-body"><div class="last-report"><p>'+esc(r?.title||'Пока нет отчёта')+'</p><small>'+reportStatus+'</small></div>'+
+ details+'<div class="assignment-body"><div class="last-report"><p>'+esc(r?.title||'Пока нет отчёта')+'</p><small>'+reportStatus+'</small></div>'+
  reportInfo(r,done)+'</div><div class="assignment-foot"><small>dot · Добавлено '+dateTime(t.createdAt)+'</small>'+
  (t.due?deadline(t,day,state.settings):'')+priorityFlag(t)+
  (ui?'':btn('history',icon('History',15)+'История','textlink',t.id))+'</div>'+

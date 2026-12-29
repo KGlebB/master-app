@@ -7,12 +7,8 @@
 .note-quick{padding:0 13px 0 10px;min-height:37px;font-size:13px;border-radius:11px;background:#e1f7f1;color:#0c6d5f}
 .note-quick:hover{color:#095349;background:#c7eee3}
 .notebook-open:hover .note-all{color:var(--blue)}
-.bento .plan.destination img{width:42%;right:1%;bottom:12%}
-.bento .plan.destination .figure{max-width:60%}
 @container(min-width:761px) and (max-width:940px){
  .notebook-open img{bottom:24%;width:40%}
- .bento .plan.destination img{bottom:31%;width:34%}
- .bento .plan.destination .figure{max-width:100%}
 }
 @container(max-width:760px){
  .notebook{flex-direction:row;align-items:center;justify-content:space-between;gap:6px;padding:10px var(--inset)}
@@ -21,16 +17,16 @@
  .notebook-open img{order:-1;position:static;width:60px}
  .note-all{display:none}
  .note-quick{background:#fff;border:1px solid #bde5db;min-height:42px}
- .bento .plan.destination img{bottom:12%}
 }
 @container(max-width:495px){
  .notebook-open img{width:44px}
  .notebook-open{gap:5px}
  .note-quick{font-size:12px;gap:4px;padding:0 9px}
- .bento .plan.destination img{bottom:37%}
- .bento .plan.destination .figure{max-width:100%}
 }
-@container(max-width:355px){.notebook-open img{display:none}}
+@container(max-width:355px){
+ .notebook-open img{width:34px}
+ .notebook-open .jump{display:none}
+}
 .note-controls,.note-tabs,.note-meta,.note-meta span,.note-bar,.note-actions,.note-type,.note-tools,.note-bottom,#note-save{display:flex;align-items:center}
 .note-controls{gap:12px;flex-wrap:wrap;margin-bottom:22px}
 .note-tabs{gap:3px;padding:4px;border-radius:13px;background:#e9eef6;margin-right:auto}

@@ -8,6 +8,8 @@ import {rentalStatus} from './clore.mjs'
 import {rentalPage,servicePage,serviceIssues,staleReport,statusCards} from './service.mjs'
 import {noteTile,notesPage} from './notes.mjs'
 import {calendarHome,calendarPage} from './calendar.mjs'
+import {homeTiles,selectionPage,proposalRow} from './home.mjs'
+import {plural,tileTitle} from './components.mjs'
 import {esc,icon,btn,ib,link,statuses,assignmentStatuses,agents,sections,dateTime,empty,open,ordered,isAttention,dateInZone,today,dueText,tabs,title,badge} from './components.mjs'
 export * from './components.mjs'
 export {taskRow} from './planning.mjs'
@@ -68,23 +70,14 @@ export function attention(state,ui,full=false){
  const data=warnings.concat(lines)
  return {n:data.length,rental,html:data.slice(0,full?undefined:2).join('')||empty('Всё в порядке','CheckCheck')}
 }
-const plural=(n,forms)=>forms[n%100>=11&&n%100<=14?2:n%10===1?0:n%10>=2&&n%10<=4?1:2]
-const tileTitle=label=>'<span class="tile-title">'+label+'<span class="jump">'+icon('ArrowUpRight',18)+'</span></span>'
 function home(state,ui,alerts){
- const count=(items,f)=>items.filter(f).length
- const projects=count(state.projects,p=>!p.archived)
- const areas=count(state.activities||[],a=>!a.archived)
- const team=Object.values(agents)
- const tile=(key,n,caption,image)=>btn('go',tileTitle(sections[key][0])+
-  '<span class="figure"><b>'+n+'</b><span>'+esc(caption)+'</span></span><img src="./assets/'+image+'.svg" alt="">','tile destination '+key,key)
  const important=alerts.n?plural(alerts.n,['уведомление','уведомления','уведомлений']):'Всё в порядке'
  const headline=alerts.n?'Требует внимания':'Уведомления'
  const recent=state.events.slice(0,3)
  return '<div class="bento">'+calendarHome(state,ui)+
   btn('alerts',tileTitle(headline)+
    '<span class="figure"><b>'+alerts.n+'</b><span>'+important+'</span></span><img src="./assets/bell.svg" alt="">','tile destination attention'+(alerts.n?' raised':''))+
-  tile('plan',projects,plural(projects,['активный проект','активных проекта','активных проектов'])+' · '+areas+' '+plural(areas,['направление','направления','направлений']),'folders')+
-  tile('log',team.length,team.map(a=>a.name).join(', '),'orbit')+
+  homeTiles(state,ui)+
   noteTile(ui)+
   '<section class="tile activity">'+title('Последние события',btn('allEvents','Все'+icon('ArrowRight',15),'textlink','','Вся история'))+
   (recent.length?events(recent,state,true):empty('Здесь появятся первые изменения','History'))+'</section>'+
@@ -94,10 +87,8 @@ function exchangePanel(ui){
  if(!ui.live)return ''
  const data=ui.dot||{}
  const info=data.failed?'Обмен не завершён. Повторите синхронизацию.':data.at?'Папка dot проверена в '+dateTime(data.at).slice(-5):'Проверка папки dot…'
- const pending=(data.pending||[]).map(row=>'<div class="proposal"><span><strong>'+esc(row.title)+'</strong>'+
-  (row.due?'<small>Срок — '+esc(row.due.replace('T',' '))+'</small>':'')+'</span>'+
-  btn('approveDot','Добавить в задачи','primary',row.key)+btn('rejectDot','Отклонить','outline',row.key)+'</div>').join('')
- const errors=data.errors||[]
+ const pending=data.failed?'':(data.pending||[]).map(proposalRow).join('')
+ const errors=data.failed?[]:data.errors||[]
  return '<section class="exchange"><div class="exchange-head">'+icon('Cloud',17)+'Яндекс Диск <span class="'+(data.failed?'late':'')+'">'+esc(info)+'</span>'+
   ib('refresh','RefreshCw','Обновить записи dot')+'</div>'+
   (pending?'<h3>Личные задачи на подтверждении</h3>'+pending:'')+
@@ -137,7 +128,8 @@ export function dashboard(state,ui){
  const alerts=attention(state,ui)
  const page=ui.page
  const action=({home:['create','Создать'],calendar:['calNew','Добавить дело'],plan:['create','Создать'],notes:['noteNew','Новая заметка'],log:['addEvent','Добавить запись']})[page]||['refresh','Обновить']
- const content=({home,calendar:calendarPage,plan:planning,notes:notesPage,log:logPage,service:servicePage,rental:rentalPage})[page](state,ui,alerts)
+ const content=ui.homeSelection?selectionPage(state,ui):
+  ({home,calendar:calendarPage,plan:planning,notes:notesPage,log:logPage,service:servicePage,rental:rentalPage})[page](state,ui,alerts)
  return '<aside><div class="brand"><img src="./mark.svg" width="35" height="35" alt="">Мастер-апп</div><nav>'+
  Object.entries(sections).map(([k,[name,n]])=>btn('go',icon(n,19)+name,k===page?'current':'',k)).join('')+
  '</nav><footer>'+btn('go',icon(ui.live?'CloudCheck':'Monitor',18)+(ui.live?'Яндекс Диск':'Демо-режим'),'mode','service')+

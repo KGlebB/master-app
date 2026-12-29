@@ -1,6 +1,7 @@
 import {projectOf,placementOf} from './lib/relations.mjs'
 import {scopeOptions,scopeName,byTitle,taskWarnings} from './lib/planning.mjs'
 import {reportInfo} from './planning.mjs'
+import {assignmentReasons} from './home.mjs'
 import {taskPickers,mountTaskPickers} from './task-picker.mjs'
 import {historyActions} from './assignment-history.mjs'
 import {completionKey,dotNotice} from './lib/assignment-notices.mjs'
@@ -22,7 +23,7 @@ import {resourceMaxAge} from './resources.mjs'
 import {beforeCalendarRender,afterCalendarRender,calendarNavigate,updateCalendarClocks} from './calendar.mjs'
 import {noteController} from './note-controller.mjs'
 import {calendarController} from './calendar-controller.mjs'
-import {esc,icon,btn,ib,link,statuses,assignmentStatuses,priorities,agents,owners,sections,options,dateTime,empty,taskRow,events,eventTitle,attention,isDotConflict,dashboard,today,dot} from './views.mjs'
+import {fieldName,esc,icon,btn,ib,link,statuses,assignmentStatuses,priorities,agents,owners,sections,options,dateTime,empty,taskRow,events,eventTitle,attention,isDotConflict,dashboard,today,dot} from './views.mjs'
 
 const $=sel=>document.querySelector(sel),app=$('#app'),modal=$('#modal')
 const ui={page:'home',filter:'active',scope:'',view:getView(),collapsed:new Set(),agent:'dot',log:'assignments',agentFilter:'all',limit:60,live:false,read:null,write:null,failed:'',health:null,backups:null,backupLimit:5}
@@ -37,7 +38,7 @@ function render(){
  if(!db)return
  const position=beforeCalendarRender(app)
  const query=document.activeElement?.id==='note-query'?document.activeElement:null
- const preserve=app.dataset.page===ui.page&&['home','service','rental'].includes(ui.page)
+ const preserve=app.dataset.page===ui.page&&(ui.homeSelection||['home','service','rental'].includes(ui.page))
  const active=preserve&&app.contains(document.activeElement)?document.activeElement:null
  const top=window.scrollY
  app.dataset.page=ui.page
@@ -50,9 +51,13 @@ function render(){
  if(preserve){
   if(active?.dataset.act&&!modal.open){
    const scope=app.querySelector(active.closest('article')?'article':active.closest('aside')?'aside':'header')
-   const target=scope&&[...scope.querySelectorAll('button[data-act]')].find(b=>
-    b.dataset.act===active.dataset.act&&b.dataset.value===active.dataset.value)
-   target?.focus({preventScroll:true})
+   const matches=scope?[...scope.querySelectorAll('button[data-act]')].filter(b=>
+    b.dataset.act===active.dataset.act&&b.dataset.value===active.dataset.value):[]
+   const target=matches.find(b=>b.className===active.className)||matches[0]
+   const tile=active.closest('.home-summary')?.querySelector('[data-act=go]')
+   const fallback=tile?$('.home-summary [data-act=go][data-value="'+tile.dataset.value+'"]'):$('.home-selection [data-act=homeBack]')
+   const next=target||fallback
+   next?.focus({preventScroll:true})
   }
   if(window.scrollY!==top)window.scrollTo(0,top)
  }
@@ -96,7 +101,14 @@ modal.onsubmit=e=>{
 }
 modal.addEventListener('cancel',e=>{if(busy)e.preventDefault()})
 modal.addEventListener('close',()=>{
- if(!modal.open){modal.replaceChildren();formAction=undefined}
+ if(modal.open)return
+ modal.replaceChildren()
+ formAction=undefined
+ // Opening an unread result removes its row. The dialog then has no
+ // original focus target to restore when it closes.
+ if(ui.homeSelection&&document.activeElement===document.body){
+  $('.home-selection [data-act=homeBack]')?.focus()
+ }
 })
 function saved(message){
  ui.failed='';ui.write=ui.read=new Date()
@@ -147,12 +159,12 @@ function saveForm(kind,key,base,convert=(d)=>d){
     for(const s of error.warnings)confirmed.add(s)
    }
   }
-  if(!base&&['activity','project'].includes(kind)){
+  if(!ui.homeSelection&&!base&&['activity','project'].includes(kind)){
    ui.scope=''
    ui.filter='active'
    setView('tree')
    go('plan')
-  }else if(!base&&kind==='milestone'&&ui.page==='plan'){
+  }else if(!ui.homeSelection&&!base&&kind==='milestone'&&ui.page==='plan'){
    ui.scope='p:'+changes.projectId
    ui.filter='all'
   }
@@ -178,7 +190,7 @@ const record=(kind,key)=>rowsFor(kind).find(r=>r.id===key)
 const notesField=r=>'<label>Описание<textarea name="notes" rows="2" maxlength="8000">'+esc(r.notes)+'</textarea></label>'
 const optional=(list,selected)=>labels(list.filter(r=>!r.archived||r.id===selected))
 const taskLink=t=>btn('editTask',icon(t.status==='done'?'CircleCheck':'Circle',15)+esc(t.title)+(t.archived?' · Архив':''),'notice',t.id)
-const selectedScope=()=>ui.page==='plan'&&ui.scope!=='none'?ui.scope||'':''
+const selectedScope=()=>ui.page==='plan'&&!ui.homeSelection&&ui.scope!=='none'?ui.scope||'':''
 const checks=(name,list,selected=[])=>list.map(t=>'<label class="relation"><input name="'+name+'" type="checkbox" value="'+esc(t.id)+'" '+(selected.includes(t.id)?'checked':'')+'><span>'+esc(t.title)+(t.archived?' · Архив':'')+'</span></label>').join('')
 function relationships(t,key,placement,parentId){
  const personal=db.state.tasks.filter(x=>x.owner==='me'&&x.id!==key)
@@ -195,6 +207,7 @@ function editTask(t={},preset='me',scope=selectedScope(),parentId=''){
  const r=agent&&t.id?latestReport(db.state,key):null
  show(agent?(t.id?'Поручение':'Новое поручение')+' · '+agent.name:t.id?'Задача':parentId?'Новая подзадача':'Новая задача',
   field('title','Название',t.title,'text','required maxlength="300" placeholder="Что нужно сделать?"')+
+  (agent&&t.id?assignmentReasons(t,db.state,ui):'')+
   (agent?(t.id?'<div class="report-detail"><small>Добавлено '+dateTime(t.createdAt)+' · '+esc(agent.name)+'</small>'+
     reportInfo(r,t.status==='done')+(r?'<p class="notes">'+esc(r.title)+'</p><small>Отчёт · '+dateTime(r.at)+'</small>':'<p>Пока нет отчёта</p>')+
     btn('addReport',icon('Plus',15)+'Добавить отчёт','textlink',key)+'</div>':'<p>Передайте поручение в диалоге с '+esc(agent.name)+'. Здесь ведётся учёт работы.</p>'):'')+
@@ -391,7 +404,7 @@ async function updateHealth(force=false){
  ui.healthChecked=Date.now()
  if(changed){
   scheduleRentalAlert()
-  if(showsResources()||ui.page==='service')render()
+  if(showsResources()||ui.page==='service'||ui.homeSelection)render()
  }
 }
 async function readPush(){
@@ -443,11 +456,12 @@ async function sync(){
  if(ui.page==='service')await serviceInfo()
  else await updateHealth()
 }
-function go(page,tab='overview'){
+function go(page,tab='overview',selection=null){
  notebook.leave()
  modal.close()
  document.body.classList.remove('menu')
  ui.page=page
+ ui.homeSelection=selection
  if(page==='service')ui.serviceTab=tab
  document.title=sections[page][0]+' · Мастер-апп'
  render()
@@ -455,6 +469,19 @@ function go(page,tab='overview'){
  if(page==='notes')notebook.enter()
  else if(page==='service')serviceInfo().catch(failure)
  else if(showsResources())updateHealth(page==='rental').catch(failure)
+}
+function openHomeGroup(button){
+ const {value:key,groups}=button.dataset
+ const page=button.closest('.home-summary').querySelector('[data-act=go]').dataset.value
+ go(page,'overview',{key,keys:groups?groups.split(','):[key],top:window.scrollY})
+ $('.home-selection [data-act=homeBack]').focus({preventScroll:true})
+}
+function homeBack(){
+ const {key,top}=ui.homeSelection,page=ui.page
+ go('home')
+ window.scrollTo(0,top)
+ const target=$('.bento [data-act=homeGroup][data-value="'+key+'"]')||$('.bento [data-act=go][data-value="'+page+'"]')
+ target.focus({preventScroll:true})
 }
 function selectServiceTab(tab){
  if(ui.page!=='service'||modal.open)go('service',tab)
@@ -479,7 +506,7 @@ function quick(kind,t,patch){
 function conflict(v){
  const c=db.state.conflicts.find(item=>item.id===v)
  if(!c)throw Error('Конфликт уже разрешён.')
- const name=({title:'Название',due:'Срок',owner:'Исполнитель',priority:'Приоритет',notes:'Описание',projectIds:'Проекты',placement:'Привязка',activityId:'Деятельность',projectId:'Проект',parentId:'Родитель',afterIds:'Блокирующие задачи',taskIds:'Задачи вехи',achievedAt:'Дата достижения',status:'Статус',url:'Ссылка',archived:'Архив',stage:'Этап',timeZone:'Часовой пояс'})[c.field]||c.field
+ const name=fieldName(c.field)
  const value=x=>Array.isArray(x)?x.map(i=>c.field==='projectIds'?project(i)?.title||i:task(i)?.title||i).join(', '):
   c.field==='due'?x.replace('T',' '):c.field==='placement'?scopeName(db.state,x):c.field==='activityId'?record('activity',x)?.title:c.field==='projectId'?project(x)?.title:c.field==='parentId'?task(x)?.title:(typeof x==='boolean'?x?'Да':'Нет':({status:statuses,priority:priorities,owner:owners})[c.field]?.[x]||x)
  show('Выберите версию','<h3>'+esc(record(c.kind,c.recordId)?.title||'Настройки')+'</h3><p>'+esc(name)+'</p>'+
@@ -558,15 +585,13 @@ const actions={
  ...notebook.actions,
  menu:()=>document.body.classList.toggle('menu'),close:()=>modal.close(),
  serviceTab:selectServiceTab,
- go:v=>{
-  if(v==='log')Object.assign(ui,{log:'assignments',agentFilter:'all',limit:60})
-  go(v)
- },
+ homeBack,homeSection:()=>go(ui.page),
+ go:v=>go(v),
  view:v=>{setView(v);render()},
  fold:v=>{if(ui.collapsed.has(v))ui.collapsed.delete(v);else ui.collapsed.add(v);render()},
  create,agentHelp,copyGuide,dotProbe:confirmDotProbe,allEvents:v=>allEvents(Number(v)||40),
  approveDot:v=>decide(v,true),rejectDot:v=>decide(v,false),
- agent:v=>{ui.agent=v;actions.go('log')},
+ agent:v=>{Object.assign(ui,{agent:v,log:'assignments',agentFilter:'all',limit:60});go('log')},
  log:v=>{ui.log=v;ui.limit=60;render()},more:()=>{ui.limit+=60;render()},
  project:v=>{ui.scope='p:'+v;ui.filter='all';ui.collapsed.clear();setView('tree');go('plan')},
  addActivity:()=>editActivity(),editActivity:v=>editActivity(record('activity',v)),
@@ -643,7 +668,8 @@ document.addEventListener('click',e=>{
  if(ui.recovery&&!['close','logout','connect','refresh','older','verify','checkDisk','probe'].includes(b.dataset.act))return
  try{
   const {act,value=''}=b.dataset
-  if(Object.hasOwn(actions,act))actions[act](value)
+  if(act==='homeGroup')openHomeGroup(b)
+  else if(Object.hasOwn(actions,act))actions[act](value)
   else if(calendarNavigate(act,value,ui,db.state))render()
  }catch(error){failure(error)}
 })
@@ -723,6 +749,9 @@ async function start(){
  if(!ui.recovery)route()
  if(!ui.recovery)exchangeDot()
  window.addEventListener('hashchange',route)
+ document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&!ui.recovery)calendar.onMinute()
+ })
  setInterval(()=>{
   if(document.hidden||ui.recovery)return
   if(ui.page==='calendar'||ui.page==='home')updateCalendarClocks(app,ui)

@@ -76,6 +76,9 @@ jobs:
             return html
           }
           assert.ok(render('home').includes('data-act="go" data-value="plan"'))
+          assert.deepEqual(values(render('home'),'homeGroup'),['late','results','today','waiting'])
+          const waiting=dashboard(copy,{page:'log',agentFilter:'doing',homeSelection:{keys:['waiting']}})
+          assert.deepEqual(values(waiting,'toggle'),ids(copy.tasks.filter(t=>t.owner==='dot'&&t.status==='waiting')))
           assert.ok(render('home').includes('data-act="calOpen"'))
           assert.ok(render('home').includes('data-act="noteNew"'))
           assert.ok(render('home').includes('data-act="go" data-value="notes"'))

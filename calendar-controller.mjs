@@ -347,7 +347,7 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
   if(now===minute)return
   if(modal.open||document.querySelector('body.busy'))return
   minute=now
-  if(['home','calendar'].includes(ui.page))render()
+  if(ui.homeSelection||['home','calendar'].includes(ui.page))render()
  }
  return {refresh,actions,backup,onMinute}
 }
