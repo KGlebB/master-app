@@ -127,9 +127,9 @@ export function dashboard(state,ui){
  btn('refresh','Повторить','textlink')+btn('connect','Войти заново','textlink')+'</div><article>'+servicePage(state,ui)+'</article></main>'
  const alerts=attention(state,ui)
  const page=ui.page
- const action=({home:['create','Создать'],calendar:['calNew','Добавить дело'],plan:['create','Создать'],notes:['noteNew','Новая заметка'],log:['addEvent','Добавить запись']})[page]||['refresh','Обновить']
+ const action=({home:['create','Создать'],calendar:['calNew','Добавить дело'],plan:['create','Создать'],notes:['noteNew','Новая заметка'],finance:['financeRefresh','Обновить'],log:['addEvent','Добавить запись']})[page]||['refresh','Обновить']
  const content=ui.homeSelection?selectionPage(state,ui):
-  ({home,calendar:calendarPage,plan:planning,notes:notesPage,log:logPage,service:servicePage,rental:rentalPage})[page](state,ui,alerts)
+  ({home,calendar:calendarPage,plan:planning,notes:notesPage,finance:()=>'<div id="finance"></div>',log:logPage,service:servicePage,rental:rentalPage})[page](state,ui,alerts)
  return '<aside><div class="brand"><img src="./mark.svg" width="35" height="35" alt="">Мастер-апп</div><nav>'+
  Object.entries(sections).map(([k,[name,n]])=>btn('go',icon(n,19)+name,k===page?'current':'',k)).join('')+
  '</nav><footer>'+btn('go',icon(ui.live?'CloudCheck':'Monitor',18)+(ui.live?'Яндекс Диск':'Демо-режим'),'mode','service')+
@@ -137,7 +137,7 @@ export function dashboard(state,ui){
  '<div class="overlay" data-act="menu"></div><main><header>'+ib('menu','Menu','Меню')+'<h1>'+sections[page][0]+(ui.live?'':btn('connect','Демо · Подключить Диск','mobilemode'))+'</h1>'+
  btn('search',icon('Search',18)+'<span>Поиск</span><kbd>Ctrl K</kbd>','search','','Поиск')+
  btn('alerts',icon('Bell',21)+(alerts.n?'<i></i>':''),'ib bell','','Уведомления')+
- btn(action[0],icon(action[0]==='refresh'?'RefreshCw':'Plus',19)+'<span>'+action[1]+'</span>','primary','',''+action[1])+'</header>'+
+ btn(action[0],icon(action[1]==='Обновить'?'RefreshCw':'Plus',19)+'<span>'+action[1]+'</span>','primary','',''+action[1])+'</header>'+
  (ui.failed?'<div class="warning">'+esc(ui.failed)+btn('refresh','Повторить','textlink')+(ui.live?btn('connect','Войти заново','textlink'):'')+'</div>':'')+
  '<article>'+content+'</article></main>'
 }

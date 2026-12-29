@@ -22,6 +22,7 @@ import {nextRentalBoundary} from './clore.mjs'
 import {resourceMaxAge} from './resources.mjs'
 import {beforeCalendarRender,afterCalendarRender,calendarNavigate,updateCalendarClocks} from './calendar.mjs'
 import {noteController} from './note-controller.mjs'
+import {financeController} from './finance.mjs'
 import {calendarController} from './calendar-controller.mjs'
 import {fieldName,esc,icon,btn,ib,link,statuses,assignmentStatuses,priorities,agents,owners,sections,options,dateTime,empty,taskRow,events,eventTitle,attention,isDotConflict,dashboard,today,dot} from './views.mjs'
 
@@ -36,6 +37,7 @@ const task=v=>db.state.tasks.find(t=>t.id===v)
 const project=v=>db.state.projects.find(p=>p.id===v)
 function render(options){
  if(!db)return
+ if(ui.page==='finance'&&!ui.recovery&&$('#finance'))return
  const position=beforeCalendarRender(app)
  const query=document.activeElement?.id==='note-query'?document.activeElement:null
  const preserve=app.dataset.page===ui.page&&(ui.homeSelection||['home','service','rental'].includes(ui.page))
@@ -43,6 +45,7 @@ function render(options){
  const top=window.scrollY
  app.dataset.page=ui.page
  app.innerHTML=dashboard(db.state,ui)
+ finance.mount($('#finance'),adapter,ui.live)
  afterCalendarRender(app,position,options?.revealCalendarId)
  if(query&&$('#note-query')&&!notebook.open&&!modal.open){
   $('#note-query').focus({preventScroll:true})
@@ -63,6 +66,7 @@ function render(options){
  }
 }
 const notebook=noteController({ui,dialog:$('#note-dialog'),modal,show,toast,guarded,render})
+const finance=financeController()
 const calendar=calendarController({ui,modal,show,render,guarded,toast,go,state:()=>db.state})
 function toast(msg,permanent=false){
  clearTimeout(toastTimer)
@@ -583,6 +587,7 @@ const actions={
  ...historyActions(ui,render),
  ...calendar.actions,
  ...notebook.actions,
+ financeRefresh:()=>finance.refresh(),
  menu:()=>document.body.classList.toggle('menu'),close:()=>modal.close(),
  serviceTab:selectServiceTab,
  homeBack,homeSection:()=>go(ui.page),
@@ -614,6 +619,7 @@ const actions={
  signin:()=>guarded(async()=>{cancelPair();await connect()},'Переход к Яндекс ID…'),
  demo:()=>{sessionStorage.setItem('masterapp.mode','demo');sessionStorage.removeItem('masterapp.target');location.replace(redirect)},
  logout:()=>{
+  finance.logout()
   ui.pushOperation?.abort()
   try{localStorage.removeItem(quickLoginKey)}catch{}
   sessionStorage.removeItem('masterapp.mode');sessionStorage.removeItem('masterapp.target');location.replace(redirect)

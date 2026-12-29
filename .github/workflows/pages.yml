@@ -66,7 +66,7 @@ jobs:
           assert.equal((await probe(disk)).count,10)
           await probeDot(disk)
           assert.deepEqual(await db.refresh(),copy)
-          assert.deepEqual(Object.keys(sections).sort(),['calendar','home','log','notes','plan','rental','service'])
+          assert.deepEqual(Object.keys(sections).sort(),['calendar','finance','home','log','notes','plan','rental','service'])
           const ids=rows=>rows.map(r=>r.id).sort()
           const values=(html,action)=>[...html.matchAll(/data-act="([^"]+)" data-value="([^"]*)"/g)]
             .filter(m=>m[1]===action).map(m=>m[2]).sort()
@@ -76,6 +76,10 @@ jobs:
             return html
           }
           assert.ok(render('home').includes('data-act="go" data-value="plan"'))
+          assert.ok(render('finance').includes('id="finance"'))
+          const {computeFinance}=await import('./lib/finance-ledger.mjs')
+          const {initialState}=await import('./lib/finance-model.mjs')
+          assert.equal(computeFinance(initialState()).estimate,null)
           assert.deepEqual(values(render('home'),'homeGroup'),['late','results','today','waiting'])
           const waiting=dashboard(copy,{page:'log',agentFilter:'doing',homeSelection:{keys:['waiting']}})
           assert.deepEqual(values(waiting,'toggle'),ids(copy.tasks.filter(t=>t.owner==='dot'&&t.status==='waiting')))
