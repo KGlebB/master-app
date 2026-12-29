@@ -121,17 +121,22 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
   return {taskId:t?.id||'',projectId,activityId}
  }
  function links(r){
-  const tasks=state().tasks.filter(t=>!t.archived||t.id===r.taskId)
+  const choices=[['','Без задачи']]
+  for(const t of state().tasks){
+   if(t.owner==='me'&&(!t.archived||t.id===r.taskId))choices.push([t.id,t.title])
+   // Preserve an existing link on unrelated edits without exposing the assignment.
+   else if(t.id===r.taskId)choices.push([t.id,'Сохранить прежнюю связь'])
+  }
   const scope=r.projectId?'p:'+r.projectId:r.activityId?'a:'+r.activityId:''
   return '<details class="cdlg-bind"'+(scope||r.taskId?' open':'')+'><summary>Связь с задачей или проектом</summary>'+
-   select('taskId','Задача',Object.fromEntries([['','Без задачи'],...tasks.map(t=>[t.id,t.title])]),r.taskId)+
+   select('taskId','Задача',Object.fromEntries(choices),r.taskId)+
    select('scope','Деятельность или проект',scopeOptions(state(),scope),scope)+'</details>'
  }
  function mountLinks(){
   const f=modal.querySelector('form').elements
   f.taskId.onchange=()=>{
    const t=task(f.taskId.value)
-   if(!t)return
+   if(t?.owner!=='me')return
    if(!f.title.value.trim())f.title.value=t.title
    f.scope.value=placementOf(t)
   }
@@ -150,7 +155,7 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
    !work?action('calStart','Запустить таймер',key,'Play'):'',
    running?action('calPause','Пауза',key,'Pause'):r.paused?action('calResume','Продолжить',key,'Play'):'',
    running||r.paused?action('calStop','Завершить',key,'Square'):'',
-   r.taskId?action('editTask','К задаче',r.taskId,'SquareCheckBig'):''):''
+   r.taskId&&task(r.taskId)?.owner==='me'?action('editTask','К задаче',r.taskId,'SquareCheckBig'):''):''
   show(work?(r?'Фактическое время':'Добавить интервал'):(r?'Личное дело':'Новое дело'),
    field('title','Название',r?.title||'','text','maxlength="4096" placeholder="Например, проверка работ"')+
    '<div class="cdlg-dates">'+field('start','Начало',start,'datetime-local')+

@@ -72,18 +72,17 @@ const typeName={task:'Задача',lesson:'Занятие',plan:'Личное �
 const actionFor={task:'editTask',lesson:'calLesson',plan:'calEdit'}
 const action=e=>e.conflict?'conflict':actionFor[e.kind]
 const target=e=>e.conflict||e.record.id
-const name=e=>(e.kind==='task'&&e.record.owner==='dot'?'dot · ':'')+e.record.title
 const notes=e=>e.kind==='lesson'?[e.record.type,e.record.groups,e.record.room].filter(Boolean).join(' · '):''
-const label=e=>[typeName[e.kind],e.when,name(e),notes(e),e.flag].filter(Boolean).join(' · ')
+const label=e=>[typeName[e.kind],e.when,e.record.title,notes(e),e.flag].filter(Boolean).join(' · ')
 const style=e=>'cal-'+e.kind+(e.done?' cal-done':'')+(e.late?' cal-late':'')+(e.alert?' cal-alert':'')
-const shown=e=>esc(name(e))+(e.flag?' <em>'+esc(e.flag)+'</em>':'')
+const shown=e=>esc(e.record.title)+(e.flag?' <em>'+esc(e.flag)+'</em>':'')
 
 // A single pass supplies the same, independently addressable rows to all
 // views. Never walk milestone or parent links to find task deadlines.
 function agenda(state,cal,start,end){
  const buckets=new Map(),zone=state.settings.timeZone||''
  const day=today(state.settings),time=clockTime(state.settings)
- const tasks=ordered(state.tasks.filter(t=>!t.archived&&t.due&&dueDay(t.due)>=start&&dueDay(t.due)<=end))
+ const tasks=ordered(state.tasks.filter(t=>t.owner==='me'&&!t.archived&&t.due&&dueDay(t.due)>=start&&dueDay(t.due)<=end))
  const conflicts=new Map((state.conflicts||[]).filter(c=>c.kind==='task'&&c.field==='due').map(c=>[c.recordId,c.id]))
  function add(date,row){
   if(!buckets.has(date))buckets.set(date,[])
@@ -262,8 +261,8 @@ function rowsForDay(rows,date,cal){
   btn('calNew',icon('Plus',16)+'Дело','textlink',date,'Новое дело на '+short(date))+'</div>'+
   (rows.length?rows.map(e=>{
    const buttons=e.kind==='lesson'&&!e.done&&!e.record.cancelled&&!e.record.unverified?
-    btn('calConfirm',icon('Check',15)+'Проведено','cal-confirm',e.record.id,'Проведено · '+name(e)):
-    e.kind==='plan'&&!set.has(e.record.id)?ib('calStart','Timer','Запустить таймер · '+name(e),e.record.id):''
+    btn('calConfirm',icon('Check',15)+'Проведено','cal-confirm',e.record.id,'Проведено · '+e.record.title):
+    e.kind==='plan'&&!set.has(e.record.id)?ib('calStart','Timer','Запустить таймер · '+e.record.title,e.record.id):''
    const details=notes(e)
    return '<div class="cal-list-row '+style(e)+'">'+btn(action(e),
     icon(typeIcon[e.kind],17)+'<span><b>'+e.when+'</b><strong>'+shown(e)+'</strong>'+
@@ -357,7 +356,7 @@ export function updateCalendarClocks(app,ui){
  }
 }
 function breakdown(items,group,state){
- const tasks=new Map(state.tasks.map(t=>[t.id,t]))
+ const tasks=new Map(state.tasks.filter(t=>t.owner==='me').map(t=>[t.id,t]))
  const projects=new Map((state.projects||[]).map(p=>[p.id,p]))
  const activities=new Map((state.activities||[]).map(a=>[a.id,a]))
  const totals=new Map()
@@ -365,7 +364,7 @@ function breakdown(items,group,state){
   const task=tasks.get(r.taskId),projectId=r.projectId||projectOf(task),project=projects.get(projectId)
   const place=placementOf(task)
   const activityId=r.activityId||project?.activityId||(place.startsWith('a:')?place.slice(2):'')
-  const [id,title]=group==='task'?[r.taskId,task?.title]:group==='project'?[projectId,project?.title]:
+  const [id,title]=group==='task'?[task?.id,task?.title]:group==='project'?[projectId,project?.title]:
    group==='activity'?[activityId,activities.get(activityId)?.title]:[r.id,r.title]
   if(!totals.has(id||''))totals.set(id||'',{id,title:title||(id?'Связь недоступна':'Без привязки'),minutes:0})
   totals.get(id||'').minutes+=minutes
