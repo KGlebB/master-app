@@ -35,7 +35,7 @@
 .cal-home-agenda p{font-size:13px;padding:13px 0}
 .cal-home-row{width:100%;display:grid;grid-template-columns:100px minmax(0,1fr);min-height:40px;gap:10px;padding:7px 0;font-size:14px}
 .cal-home-row+.cal-home-row{border-top:1px solid var(--line)}
-.cal-home-row>span{font-size:13px;font-variant-numeric:tabular-nums;color:var(--fg);font-weight:680}
+.cal-home-row>span{font-size:13px;font-variant-numeric:tabular-nums;color:var(--fg);font-weight:680;white-space:normal;overflow-wrap:anywhere}
 .cal-home-row strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:640}
 .cal-more{min-height:30px}
 @container (max-width:660px){
@@ -141,6 +141,26 @@
 .brief small{display:none}
 .cal-point .cal-block{position:relative;font-size:12px;padding:1px 7px;min-height:23px;border-radius:3px 3px 8px 8px;border-top:2px solid var(--mark)}
 .cal-point .cal-block::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--mark);flex:none}
+.cal-span .cal-block.cal-active{
+ border-left:0;position:relative;padding-left:10px;
+ background:linear-gradient(var(--tint),var(--tint)) top left/100% calc(var(--minutes)*var(--hour)/60) no-repeat,#f4f8ff;
+ box-shadow:inset 0 0 0 1px #c9dbff
+}
+.cal-span .cal-block.cal-active::before{
+ content:'';position:absolute;top:0;left:0;width:4px;height:calc(var(--minutes)*var(--hour)/60);
+ min-height:2px;background:var(--mark)
+}
+.cal-count{display:flex;gap:7px;align-items:center;min-width:0}
+.cal-count time,.cal-list-edit time{font-variant-numeric:tabular-nums;white-space:nowrap}
+.cal-count time{display:flex;align-items:center;gap:4px}
+.cal-count time::before,.cal-compact.cal-active::before{
+ content:'';display:inline-block;width:6px;height:6px;background:var(--mark);border-radius:50%
+}
+.cal-compact.cal-active::before{margin-right:4px}
+@container(max-width:148px){
+ .cal-count>span{display:none}
+ .cal-span .cal-block.cal-active{padding-inline:7px 2px}
+}
 .cal-now{border-top:1px solid #ee4865;left:0;right:0;pointer-events:none}
 .cal-now::before{content:"";position:absolute;top:-4px;left:-2px;background:#ee4865;width:7px;height:7px;border-radius:50%}
 @container(max-width:166px){
@@ -153,14 +173,13 @@
 @container(max-width:85px){
  .cal-block b{max-width:100%;font-size:10px}
  .cal-span .cal-block{padding-inline:2px}
- .cal-span .cal-block b span{display:block}
+ .cal-span .cal-block b:not(.cal-count) span{display:block}
  .cal-span .cal-block small,.cal-point .cal-block b span,.cal-point .cal-block>span,.cal-span.brief .cal-block b span{display:none}
  .cal-point .cal-block{justify-content:center}
 }
 
 /* Agenda and tracked work */
-.cal-side,.cal-timers{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px;min-width:0}
-.cal-timers{gap:7px}
+.cal-side{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px;min-width:0}
 .cal-side .panel{padding:15px 16px;border-radius:16px}
 .cal-list-title{justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:7px}
 .cal-list-title .textlink{min-height:29px;font-size:12px;gap:4px}
@@ -177,12 +196,14 @@
 .cal-list-row .ib{color:var(--blue)}
 .cal-confirm{color:#006650;background:#def6ef;padding:7px;border-radius:9px;font-size:11px;gap:3px;margin-left:auto}
 .cal-confirm:hover{background:#bdeddb;color:#004a38}
-.cal-side .cal-start{color:var(--blue);background:#f1f6ff;border-color:#ceddfa;width:100%}
-.cal-side .cal-start:hover{background:#e3eeff}
+.cal-scope{color:var(--cal-sub);font-size:12px;line-height:1.4;margin:-3px 0 10px}
+.cal-plan .ib[data-act=calDone]{color:#45689e}
+.cal-plan .ib[data-act=calDone]:hover{background:var(--tint);color:var(--blue)}
 .cal-live{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:7px;margin-bottom:12px}
-.cal-running{background:#e2f6ef;border-radius:12px;color:#095f4d;padding:7px 8px;gap:3px;flex-wrap:wrap}
-.cal-running.paused{background:#fff0db;color:#894617}
-.cal-running .ib{color:inherit}
+.cal-running{background:#e8f0ff;border:1px solid #ceddfa;border-radius:12px;color:#224fad;padding:5px 8px 5px 13px;gap:6px;flex-wrap:wrap}
+.cal-running .ib,.cal-active .ib[data-act=calStop]{color:var(--blue);background:#fff;border:1px solid #ceddfa}
+.cal-running .ib:hover,.cal-active .ib[data-act=calStop]:hover{color:#a02037;background:#fff4f6;border-color:#edb9c4}
+.cal-page .ib[data-act=calStop] svg{fill:currentColor;width:14px;height:14px}
 .cal-run-name{flex:1;min-width:46px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;margin-left:4px}
 .cal-running time{font-size:13px;font-weight:750;font-variant-numeric:tabular-nums}
 .cal-total{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -221,8 +242,6 @@
 .cal-sync .badge{color:var(--blue);background:#e0eaff}
 .cal-week .cal-layout,.cal-month .cal-layout{grid-template-columns:minmax(0,1fr)}
 .cal-week .cal-side,.cal-month .cal-side{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
-.cal-week .cal-timers,.cal-month .cal-timers{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
-.cal-week .cal-start,.cal-month .cal-start{width:auto;min-height:43px}
 .cal-week .cal-running,.cal-month .cal-running{min-width:min(100%,300px);max-width:100%}
 @container(max-width:885px){
  .cal-tools{gap:7px}
@@ -240,8 +259,6 @@
  .cal-pick{justify-self:end}
  .cal-layout{grid-template-columns:minmax(0,1fr)}
  .cal-side{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
- .cal-timers{grid-column:1/-1}
- .cal-side .cal-start{justify-self:start}
  .cal-key{padding:12px;gap:8px 12px}
  .cal-key span:last-child{font-size:11px}
  .cal-key span{gap:5px}
@@ -251,7 +268,7 @@
 }
 @container(max-width:610px){
  .cal-side,.cal-week .cal-side,.cal-month .cal-side{grid-template-columns:minmax(0,1fr)}
- .cal-month .cal-start,.cal-week .cal-start,.cal-week .cal-running,.cal-month .cal-running{width:100%}
+ .cal-week .cal-running,.cal-month .cal-running{width:100%}
  .cal-cell{padding:0;min-height:clamp(53px,12cqw,68px)}
  .cal-cell .cal-number{position:absolute;inset:0;align-items:start;padding-top:4px;justify-content:center}
  .cal-preview{display:none}

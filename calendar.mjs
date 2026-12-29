@@ -1,7 +1,7 @@
 import {btn,esc,icon,ib,ordered,today} from './components.mjs'
 import {dueDay,dueTime,pastDue,clockTime} from './lib/schedule.mjs'
 import {placementOf,projectOf} from './lib/relations.mjs'
-import {zoned,calendarStats} from './lib/calendar-time.mjs'
+import {zoned,calendarIntervals,calendarStats} from './lib/calendar-time.mjs'
 import {nextPskguCheck,pskguServerFresh} from './lib/pskgu.mjs'
 
 // Dates in the view are civil dates. Only the timestamps of actual intervals
@@ -67,15 +67,41 @@ export function calendarNavigate(action,value,ui,state){
 
 const minOf=time=>Number(time.slice(0,2))*60+Number(time.slice(3,5))
 const hm=min=>pad(Math.floor(min/60))+':'+pad(min%60)
+// Retain seconds for short intervals and distinguish repeated local times
+// on the day clocks turn back. Keep positioning on the civil hour grid.
+export function intervalLabels(start,end,zone){
+ const fromMs=Date.parse(start),toMs=typeof end==='number'?end:Date.parse(end)
+ const a=zoned(fromMs,zone),b=zoned(toMs,zone)
+ const offset=(t,ms)=>Math.round((Date.parse(t+'Z')-Math.floor(ms/60000)*60000)/60000)
+ const left=offset(a,fromMs),right=offset(b,toMs)
+ const fold=dueDay(a)===dueDay(b)&&left>right
+ const precise=a===b||dueTime(b)==='00:00'&&toMs%60000!==0
+ const clock=(t,ms,shift)=>{
+  const suffix=fold?' UTC'+(shift<0?'−':'+')+hm(Math.abs(shift)):''
+  const seconds=precise?new Date(ms).toISOString().slice(16,toMs-fromMs<1000?23:19):''
+  return dueTime(t)+seconds+suffix
+ }
+ return {a,b,from:clock(a,fromMs,left),to:clock(b,toMs,right),fold}
+}
 const typeIcon={task:'SquareCheckBig',lesson:'GraduationCap',plan:'CalendarRange'}
-const typeName={task:'Задача',lesson:'Занятие',plan:'Личное дело'}
+const typeName={task:'Задача',lesson:'Занятие',plan:'Дело'}
 const actionFor={task:'editTask',lesson:'calLesson',plan:'calEdit'}
 const action=e=>e.conflict?'conflict':actionFor[e.kind]
 const target=e=>e.conflict||e.record.id
 const notes=e=>e.kind==='lesson'?[e.record.type,e.record.groups,e.record.room].filter(Boolean).join(' · '):''
 const label=e=>[typeName[e.kind],e.when,e.record.title,notes(e),e.flag].filter(Boolean).join(' · ')
-const style=e=>'cal-'+e.kind+(e.done?' cal-done':'')+(e.late?' cal-late':'')+(e.alert?' cal-alert':'')
+const style=e=>'cal-'+e.kind+(e.done&&e.kind!=='plan'?' cal-done':'')+(e.running?' cal-active':'')+(e.late?' cal-late':'')+(e.alert?' cal-alert':'')
 const shown=e=>esc(e.record.title)+(e.flag?' <em>'+esc(e.flag)+'</em>':'')
+
+function availableRecords(cal){
+ const disputed=new Set()
+ for(const c of cal.conflicts||[]){
+  disputed.add(c.id)
+  // Excluding a disputed legacy timer must not restore the original plan.
+  for(const v of c.values||[])if(v?.sourceType==='plan')disputed.add(v.sourceId)
+ }
+ return (cal.records||[]).filter(r=>!disputed.has(r.id))
+}
 
 // A single pass supplies the same, independently addressable rows to all
 // views. Never walk milestone or parent links to find task deadlines.
@@ -95,25 +121,31 @@ function agenda(state,cal,start,end){
    when:exact?'К '+exact:'До конца дня',done,conflict,late,alert:!!conflict,
    flag:conflict?'Срок спорный':done?'Выполнено':late?'Просрочено':''})
  }
- const records=cal.records||[],confirmed=new Set(records.filter(r=>r.kind==='work'&&r.sourceType==='lesson'&&r.id==='lesson_'+r.sourceId).map(r=>r.sourceId))
+ const records=cal.records||[],ms=Date.now()
+ const confirmed=new Set(records.filter(r=>r.kind==='work'&&r.sourceType==='lesson'&&r.id==='lesson_'+r.sourceId).map(r=>r.sourceId))
  function interval(record,kind){
-  const a=zoned(record.start,zone),b=zoned(record.end,zone),left=dueDay(a),right=dueDay(b)
+  const active=record.kind==='work'&&!record.end
+  const endMs=active?Math.max(ms,Date.parse(record.start)):Date.parse(record.end)
+  const {a,b,from,to,fold}=intervalLabels(record.start,endMs,zone),left=dueDay(a),right=dueDay(b)
   if(right<start||left>end)return
   let d=left<start?start:left
   while(d<=right&&d<=end){
-   const at=d===left?minOf(dueTime(a)):0,until=d===right?minOf(dueTime(b)):1440
-   // The end is exclusive. Midnight is not a second calendar entry.
-   if(until>at||left===right){
-    const done=kind==='lesson'&&confirmed.has(record.id)
-    const flag=record.cancelled?'Отменено':record.unverified?'Требует проверки':done?'Проведено':''
-    add(d,{kind,record,at,until,done,alert:!!(record.cancelled||record.unverified),flag,
-     when:hm(at)+'–'+hm(until)})
+   const at=d===left?minOf(dueTime(a)):0,until=fold?at+(endMs-Date.parse(record.start))/60000:d===right?minOf(dueTime(b)):1440
+   // Include a running timer's first minute. Closed intervals end exclusively.
+   const running=active&&d===right
+   if(until>at||left===right||running||(d===right&&endMs%60000!==0)){
+    const done=kind==='lesson'?confirmed.has(record.id):record.kind==='plan'?!!record.done:!active
+    const flag=record.cancelled?'Отменено':record.unverified?'Требует проверки':
+     running?'Идёт':done?(kind==='lesson'?'Проведено':'Выполнено'):''
+    const begin=d===left&&!running?from:hm(at),finish=d===right?to:'24:00'
+    add(d,{kind,record,at,until,done,running,begin,finish,clock:running?counter(record,records,ms):'',alert:!!(record.cancelled||record.unverified),flag,
+     when:begin+'–'+(running?'сейчас':finish)})
    }
    if(d===end||d===right)break
    d=offset(d,1)
   }
  }
- for(const r of records)if(r.kind==='plan')interval(r,'plan')
+ for(const r of calendarIntervals(records))if(r.sourceType!=='lesson')interval(r,'plan')
  for(const r of cal.lessons||[])interval(r,'lesson')
  for(const rows of buckets.values())rows.sort((a,b)=>a.at-b.at||Number(a.kind==='task')-Number(b.kind==='task'))
  return buckets
@@ -130,7 +162,7 @@ export function calendarSky(settings,now=Date.now()){
 }
 export function calendarHome(state,ui){
  const cal=ui.calendar||{},day=selection(ui,state),now=today(state.settings),start=monday(day)
- const byDate=agenda(state,cal,start,offset(start,6)),rows=byDate.get(day)||[]
+ const byDate=agenda(state,{...cal,records:availableRecords(cal)},start,offset(start,6)),rows=byDate.get(day)||[]
  const week=weekdays.map((wd,i)=>{
   const d=offset(start,i)
   if(index(d)!==i)return '<span></span>'
@@ -211,11 +243,12 @@ function layout(rows){
 }
 function block({e,lane,count}){
  const point=e.kind==='task',duration=point?0:e.until-e.at
- const pos='--at:'+e.at+';--lane:'+lane+';--lanes:'+count+(point?'':';--minutes:'+Math.max(1,duration))
+ const pos='--at:'+e.at+';--lane:'+lane+';--lanes:'+count+(point?'':';--minutes:'+Math.max(e.running?0:1,duration))
  const title='<span>'+shown(e)+'</span>'
  const meta=notes(e)
- const text=point?'<b><span>К </span>'+hm(e.at)+'</b>'+title:
-  '<b>'+hm(e.at)+'<span>–'+hm(e.until)+'</span></b>'+title+(meta?'<small>'+esc(meta)+'</small>':'')
+ const text=e.running?'<b class="cal-count"><span>'+hm(e.at)+'</span>'+e.clock+'</b><span>'+esc(e.record.title)+'</span>':
+  point?'<b><span>К </span>'+hm(e.at)+'</b>'+title:
+  '<b>'+e.begin+'<span>–'+e.finish+'</span></b>'+title+(meta?'<small>'+esc(meta)+'</small>':'')
  return '<div class="cal-place '+(point?'cal-point':'cal-span'+(duration<45?' brief':''))+
   '" data-minute="'+e.at+'" style="'+pos+'">'+
   btn(action(e),text,'cal-block '+style(e),target(e),label(e))+'</div>'
@@ -240,7 +273,7 @@ function timeline(start,end,selected,now,time,byDate){
  const current=minOf(time)
  const earliest=days.reduce((m,d)=>Math.min(m,d.positions[0]?.e.at??1440),1440)
  const startAt=earliest===1440?8*60:earliest
- const minimums=days.map(({lanes})=>Math.max(week?104:0,lanes*(week?65:50)))
+ const minimums=days.map(({lanes,rows})=>Math.max(week?104:0,lanes*(rows.some(e=>e.running)?86:week?65:50)))
  const widths=minimums.map(min=>'minmax('+min+'px,1fr)').join(' ')
  const cols=days.map(({date,positions})=>{
   const marker=date===now?'<div class="cal-now" style="--at:'+current+'" title="Сейчас '+time+'"></div>':''
@@ -255,17 +288,17 @@ function timeline(start,end,selected,now,time,byDate){
   '<div class="cal-body">'+axis+cols+'</div></div></div>'
 }
 
-function rowsForDay(rows,date,cal){
- const set=new Set((cal.records||[]).filter(r=>r.kind==='work'&&r.sourceType==='plan'&&(!r.end||r.paused)).map(r=>r.sourceId))
- return '<section class="panel cal-list"><div class="cal-list-title"><h3>'+esc(pretty(date))+'</h3>'+
-  btn('calNew',icon('Plus',16)+'Дело','textlink',date,'Новое дело на '+short(date))+'</div>'+
+function rowsForDay(rows,date){
+ return '<section class="panel cal-list"><div class="cal-list-title"><h3>'+esc(pretty(date))+'</h3></div>'+
   (rows.length?rows.map(e=>{
    const buttons=e.kind==='lesson'&&!e.done&&!e.record.cancelled&&!e.record.unverified?
     btn('calConfirm',icon('Check',15)+'Проведено','cal-confirm',e.record.id,'Проведено · '+e.record.title):
-    e.kind==='plan'&&!set.has(e.record.id)?ib('calStart','Timer','Запустить таймер · '+e.record.title,e.record.id):''
+    e.running?ib('calStop','Square','Остановить · '+e.record.title,e.record.id):
+    e.kind==='plan'&&e.record.kind==='plan'?ib('calDone',e.done?'CircleCheck':'Circle',
+     (e.done?'Отменить выполнение':'Отметить выполненным')+' · '+e.record.title,e.record.id):''
    const details=notes(e)
    return '<div class="cal-list-row '+style(e)+'">'+btn(action(e),
-    icon(typeIcon[e.kind],17)+'<span><b>'+e.when+'</b><strong>'+shown(e)+'</strong>'+
+    icon(typeIcon[e.kind],17)+'<span><b>'+e.when+(e.running?' · '+e.clock:'')+'</b><strong>'+shown(e)+'</strong>'+
     (details?'<small>'+esc(details)+'</small>':'')+'</span>','cal-list-edit',target(e),label(e))+buttons+'</div>'
   }).join(''):'<p>Нет записей</p>')+'</section>'
 }
@@ -325,7 +358,7 @@ function syncInfo(cal,zone){
 }
 function duration(mins){
  const n=Math.round(mins)
- if(mins>0&&!n)return '&lt; 1 мин'
+ if(mins>0&&mins<1)return '&lt; 1 мин'
  return [n>=60?Math.floor(n/60)+' ч':'',n%60||!n?n%60+' мин':''].filter(Boolean).join(' ')
 }
 function elapsed(r,records,ms){
@@ -340,19 +373,22 @@ function elapsed(r,records,ms){
  const s=Math.floor(total/1000)
  return pad(Math.floor(s/3600))+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60)
 }
+function counter(r,records,ms){
+ return '<time data-timer="'+esc(r.id)+'">'+elapsed(r,records,ms)+'</time>'
+}
 function timers(records){
- const active=records.filter(r=>r.kind==='work'&&(!r.end||r.paused))
- return active.map(r=>'<div class="cal-running'+(r.paused?' paused':'')+'">'+
-  icon('Timer',18)+btn('calEdit',esc(r.title),'cal-run-name',r.id,'Открыть таймер · '+r.title)+
-  '<time data-timer="'+esc(r.id)+'">'+elapsed(r,records,Date.now())+'</time>'+
-  (r.paused?ib('calResume','Play','Продолжить · '+r.title,r.id):ib('calPause','Pause','Приостановить · '+r.title,r.id))+
-  ib('calStop','Square','Остановить · '+r.title,r.id)+'</div>').join('')
+ return records.filter(r=>r.kind==='work'&&!r.end).map(r=>'<div class="cal-running">'+
+  icon('Timer',18)+btn('calEdit',esc(r.title),'cal-run-name',r.id,'Открыть дело · '+r.title)+
+  counter(r,records,Date.now())+ib('calStop','Square','Остановить · '+r.title,r.id)+'</div>').join('')
 }
 export function updateCalendarClocks(app,ui){
- const records=ui.calendar?.records||[],ms=Date.now()
- for(const node of app.querySelectorAll('[data-timer]')){
-  const r=records.find(x=>x.id===node.dataset.timer)
-  if(r&&!r.paused)node.textContent=elapsed(r,records,ms)
+ const nodes=app.querySelectorAll('[data-timer]')
+ if(!nodes.length)return
+ const records=ui.calendar?.records||[],ms=Date.now(),clocks=new Map()
+ for(const r of records)if(r.kind==='work'&&!r.end)clocks.set(r.id,elapsed(r,records,ms))
+ for(const node of nodes){
+  const value=clocks.get(node.dataset.timer)
+  if(value&&node.textContent!==value)node.textContent=value
  }
 }
 function breakdown(items,group,state){
@@ -371,7 +407,7 @@ function breakdown(items,group,state){
  }
  return [...totals.values()].sort((a,b)=>b.minutes-a.minutes)
 }
-function statistics(records,state,cal,start,end,day,zone){
+function statistics(records,state,cal,start,end,zone){
  const {busy,total,items}=calendarStats(records,start,end,zone)
  const group=Object.hasOwn(groups,cal.group)?cal.group:'item'
  const bars=breakdown(items,group,state).map(s=>{
@@ -380,16 +416,18 @@ function statistics(records,state,cal,start,end,day,zone){
   return group==='item'?btn('calEdit',body,'cal-bar',s.id,'Изменить время · '+s.title):
    '<div class="cal-bar">'+body+'</div>'
  }).join('')
- const actual=records.filter(r=>r.kind==='work'&&r.end&&dueDay(zoned(r.start,zone))<=end&&
-   dueDay(zoned(Date.parse(r.end)-1,zone))>=start).sort((a,b)=>b.start.localeCompare(a.start))
- const history=actual.length?'<details class="cal-history" data-preserve="actual"><summary>Интервалы работы · '+actual.length+
-  icon('ChevronDown',16)+'</summary>'+actual.map(r=>{
-   const a=zoned(r.start,zone),b=zoned(r.end,zone)
-   const when=short(dueDay(a))+' · '+dueTime(a)+' – '+(dueDay(a)===dueDay(b)?'':short(dueDay(b))+' · ')+dueTime(b)
+ const now=Date.now()
+ const intervals=calendarIntervals(records).filter(r=>dueDay(zoned(r.start,zone))<=end&&
+   dueDay(zoned(r.end?Date.parse(r.end)-1:now,zone))>=start).sort((a,b)=>b.start.localeCompare(a.start))
+ const history=intervals.length?'<details class="cal-history" data-preserve="intervals"><summary>Интервалы · '+intervals.length+
+  icon('ChevronDown',16)+'</summary>'+intervals.map(r=>{
+   const {a,b,from,to}=intervalLabels(r.start,r.end||now,zone)
+   const until=r.end?(dueDay(a)===dueDay(b)?'':short(dueDay(b))+' · ')+to:'сейчас'
+   const when=short(dueDay(a))+' · '+(r.end?from:dueTime(a))+' – '+until
    return btn('calEdit','<span>'+esc(r.title)+'<small>'+esc(when)+'</small></span>'+icon('Pencil',15),'cal-work-row',r.id)
   }).join('')+'</details>':''
- return '<section class="panel cal-stats"><div class="cal-list-title"><h3>Учёт времени</h3>'+
-  btn('calWork',icon('Plus',15)+'Интервал','textlink',day,'Добавить время вручную')+'</div>'+
+ return '<section class="panel cal-stats"><div class="cal-list-title"><h3>Учёт времени</h3></div>'+
+  '<div class="cal-scope">Включая запланированные дела</div>'+
   '<div class="cal-total"><span>Занятость<b>'+duration(busy)+'</b></span>'+
   '<span>Сумма по делам<b>'+duration(total)+'</b></span></div>'+
   (bars?switcher('calGroup',groups,group,'Группировка времени')+'<div class="cal-bars">'+bars+'</div>':
@@ -402,20 +440,19 @@ export function calendarPage(state,ui){
  const {start,end,title}=period(date,mode)
  const firstDay=mode==='month'?monday(start):start,lastDay=mode==='month'?offset(end,6-index(end)):end
  const conflicts=new Set((cal.conflicts||[]).map(c=>c.id))
- const records=(cal.records||[]).filter(r=>!conflicts.has(r.id))
+ const records=availableRecords(cal)
  const byDate=agenda(state,{...cal,records},firstDay,lastDay)
  const content=mode==='month'?monthGrid(firstDay,lastDay,date,now,byDate):
   timeline(start,end,date,now,time,byDate)
  const legend=['lesson','plan','task'].map(k=>'<span class="cal-'+k+'"><i></i>'+(k==='task'?'Срок':typeName[k])+'</span>').join('')
  const running=timers(records)
- const startTimer=btn('calStart',icon('Timer',17)+'Запустить таймер','outline cal-start')
  return '<div class="cal-page cal-'+mode+'" data-period="'+mode+'-'+start+'">'+tools(date,mode,title)+
   (cal.error?'<div class="warning" role="alert">'+esc(cal.error)+'</div>':'')+
   (conflicts.size?btn('calConflicts',icon('TriangleAlert',17)+'Конфликты календаря · '+conflicts.size+' · Выбрать версии','cal-warning'):'')+
   syncInfo(cal,zone)+(running?'<div class="cal-live">'+running+'</div>':'')+
   '<div class="cal-layout"><section class="cal-board"><div class="cal-key">'+legend+'<span>'+esc(zone)+'</span></div>'+
-  content+'</section><div class="cal-side"><div class="cal-timers">'+startTimer+'</div>'+
-  rowsForDay(byDate.get(date)||[],date,cal)+statistics(records,state,cal,start,end,date,zone)+
+  content+'</section><div class="cal-side">'+
+  rowsForDay(byDate.get(date)||[],date)+statistics(records,state,cal,start,end,zone)+
   '</div></div></div>'
 }
 
@@ -431,7 +468,7 @@ export function beforeCalendarRender(app){
   focus:active&&{action:active.dataset.act,value:active.dataset.value,id:active.id,
    inPane:!!pane?.contains(active),summary:active.matches('summary')?active.parentElement.dataset.preserve:null}}
 }
-export function afterCalendarRender(app,previous){
+export function afterCalendarRender(app,previous,revealId){
  const page=app.querySelector('.cal-page,.cal-home')
  if(!page)return
  const pane=page.querySelector('.cal-scroll')
@@ -441,6 +478,16 @@ export function afterCalendarRender(app,previous){
   pane.scrollTop=same?previous.top:page.querySelector('.cal-body').offsetHeight*Number(pane.dataset.anchor)/1440
   const gutter=page.querySelector('.cal-axis').offsetWidth
   pane.scrollLeft=same?previous.left:current?current.offsetLeft-gutter-Math.max(0,(pane.clientWidth-gutter-current.offsetWidth)/2):0
+  // A new entry may be hours away from the viewport. Reveal its start
+  // once without scrolling the surrounding page or following every tick.
+  const entry=revealId&&[...pane.querySelectorAll('.cal-block[data-act=calEdit]')].find(el=>el.dataset.value===revealId)
+  if(entry){
+   const rect=entry.getBoundingClientRect(),view=pane.getBoundingClientRect()
+   const head=pane.querySelector('.cal-head')?.offsetHeight||0
+   const y=rect.top-view.top,x=rect.left-view.left
+   if(y<head||y+Math.min(44,rect.height)>pane.clientHeight)pane.scrollTop+=y-head-60
+   if(x<gutter||x+rect.width>pane.clientWidth)pane.scrollLeft+=x-gutter-Math.max(0,(pane.clientWidth-gutter-rect.width)/2)
+  }
  }
  if(!previous)return
  for(const d of page.querySelectorAll('details'))if(previous.opened.includes(d.dataset.preserve))d.open=true
