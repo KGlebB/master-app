@@ -1,9 +1,40 @@
 .cdlg-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.cdlg-dates input,.cdlg-dates label,.cdlg-bind select{min-width:0;max-width:100%;width:100%}
+.cdlg-dates input,.cdlg-dates label{min-width:0;max-width:100%;width:100%}
 .cdlg-dates input{padding-inline:8px;font-variant-numeric:tabular-nums}
 .cdlg-bind,.cdlg-choice{min-width:0;background:var(--bg);padding:14px;border:1px solid var(--line);border-radius:13px;margin:0}
 .cdlg-bind summary{font-weight:650;cursor:pointer;color:var(--blue)}
-.cdlg-bind label{margin-top:12px}
+.cdlg-bind .task-picker{margin-top:12px;gap:8px}
+.cdlg-bind [role=status]{font-size:12px;font-weight:680;color:#50617d}
+.cdlg-bind [role=listbox]{max-height:none;overflow:clip}
+.cdlg-bind [role=option]{padding:6px 10px;gap:9px}
+.cdlg-bind .picker-text{line-height:1.38}
+.cdlg-bind .picker-text strong{letter-spacing:-.01em}
+.cdlg-bind [role=option] :is(strong,small){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.cdlg-bind .picker-text small{font-size:11px}
+.cdlg-bind .cl-icon{display:grid;place-items:center;width:29px;height:29px;flex:none;border-radius:8px;color:#325eea;background:#edf3ff}
+.cdlg-bind .cl-p{color:#865312;background:#fff1d9}
+.cdlg-bind .cl-a{color:#146750;background:#dff6ee}
+.cdlg-bind .cl-date{flex:none;max-width:104px;text-align:right;font-size:11px;font-weight:700;color:#53647e;font-variant-numeric:tabular-nums}
+.cdlg-bind .cl-date.late{color:#b22340}
+.cdlg-bind .cl-date.late span{display:block}
+.cdlg-bind .cl-date.today{color:#204bc4}
+.cdlg-bind .picker-selected .textlink{justify-self:start;font-size:12px}
+.cdlg-actions [hidden]{display:none}
+@media(max-width:440px){
+ .cdlg-bind{padding:10px}
+ .cdlg-bind [role=option],.cdlg-bind .picker-choice{padding:7px 9px;gap:2px 6px;display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .cdlg-bind .cl-icon{display:none}
+ .cdlg-bind .picker-text{display:contents}
+ .cdlg-bind .picker-text strong{grid-area:1/1/2/3;font-size:13px}
+ .cdlg-bind .picker-text small{grid-area:2/1/3/3}
+ .cdlg-bind .picker-text:has(+.cl-date) small{grid-column-end:2}
+ .cdlg-bind .cl-date{grid-area:2/2;max-width:114px}
+ .cdlg-bind .cl-date.late span{display:inline}
+ .cdlg-bind .cl-date.late span::after{content:" · "}
+ .cdlg-bind [data-remove]{grid-area:1/3/3/4}
+ .cdlg-bind .picker-search input{font-size:16px}
+ .cdlg-bind .picker-search input::placeholder{font-size:14px}
+}
 .cdlg-actions:empty{display:none}
 .cdlg-choice legend{font-weight:650}
 .cdlg-choice .choice{display:flex;width:100%;margin:6px auto 0;background:white}

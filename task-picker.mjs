@@ -42,15 +42,50 @@ export function taskPickers(state,t,key,parentId){
  }).join('')
 }
 
+// Shared by the dependency editor and the calendar. Keep focus on the input
+// and derive the active option from the current list after each search.
+export function bindPicker(input,list,choose,close,showMatches){
+ input.addEventListener('input',showMatches)
+ input.addEventListener('focus',showMatches)
+ input.addEventListener('click',()=>{if(list.hidden)showMatches()})
+ input.addEventListener('keydown',e=>{
+  if(e.isComposing)return
+  if(e.key==='Escape'&&(input.value||!list.hidden)){
+   e.preventDefault()
+   input.value=''
+   close()
+  }else if(e.key==='Enter'){
+   e.preventDefault()
+   const item=list.querySelector('[aria-selected=true]')||list.firstElementChild
+   if(item&&!list.hidden)choose(item.dataset.pick)
+  }else if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+   if(list.hidden)showMatches()
+   if(list.hidden)return
+   e.preventDefault()
+   const options=Array.from(list.children),down=e.key==='ArrowDown'
+   const current=options.findIndex(item=>item.getAttribute('aria-selected')==='true')
+   if(current>=0)options[current].setAttribute('aria-selected','false')
+   const index=current<0?(down?0:options.length-1):(current+(down?1:-1)+options.length)%options.length
+   const active=options[index]
+   active.setAttribute('aria-selected','true')
+   input.setAttribute('aria-activedescendant',active.id)
+   active.scrollIntoView({block:'nearest'})
+  }
+ })
+ list.addEventListener('mousedown',e=>e.preventDefault())
+ list.addEventListener('click',e=>{
+  const option=e.target.closest('[data-pick]')
+  if(option)choose(option.dataset.pick)
+ })
+}
+
 export function mountTaskPickers(form,state,t,key,parentId){
  const draft=selected(t,parentId)
  let search
  for(const box of form.querySelectorAll('[data-picker]')){
   const field=box.dataset.picker,input=box.querySelector('[role=combobox]'),list=box.querySelector('[role=listbox]')
   const choices=box.querySelector('.picker-selected'),status=box.querySelector('[role=status]')
-  let current=-1
   function close(){
-   current=-1
    list.hidden=true
    list.replaceChildren()
    input.setAttribute('aria-expanded','false')
@@ -83,36 +118,8 @@ export function mountTaskPickers(form,state,t,key,parentId){
    const target=choices.querySelector('input')||input
    target.dispatchEvent(new Event('change',{bubbles:true}))
   }
-  input.addEventListener('input',showMatches)
-  input.addEventListener('focus',showMatches)
+  bindPicker(input,list,change,close,showMatches)
   input.addEventListener('blur',close)
-  input.addEventListener('keydown',e=>{
-   if(e.isComposing)return
-   if(e.key==='Escape'&&input.value){
-    e.preventDefault()
-    input.value=''
-    close()
-   }else if(e.key==='Enter'){
-    e.preventDefault()
-    const item=list.children[Math.max(current,0)]
-    if(item)change(item.dataset.pick)
-   }else if(!list.hidden&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
-    e.preventDefault()
-    const options=list.children,down=e.key==='ArrowDown'
-    if(current>=0)options[current].setAttribute('aria-selected','false')
-    current=current<0?(down?0:options.length-1):(current+(down?1:-1)+options.length)%options.length
-    const active=options[current]
-    active.setAttribute('aria-selected','true')
-    input.setAttribute('aria-activedescendant',active.id)
-    active.scrollIntoView({block:'nearest'})
-   }
-  })
-  // Keep focus in the combobox between pressing an option and clicking it.
-  list.addEventListener('mousedown',e=>e.preventDefault())
-  list.addEventListener('click',e=>{
-   const option=e.target.closest('[data-pick]')
-   if(option)change(option.dataset.pick)
-  })
   choices.addEventListener('click',e=>{
    const button=e.target.closest('[data-remove]')
    if(button)change(button.dataset.remove,true)

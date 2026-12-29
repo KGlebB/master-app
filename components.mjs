@@ -1,6 +1,6 @@
 import icons from './assets/icons.mjs'
 import {dateKey} from './lib/local.mjs'
-import {dueDay,dueTime,dueOrder,pastDue,clockTime,priorityValue,priorityColor} from './lib/schedule.mjs'
+import {dueDay,dueTime,byDeadline,pastDue,clockTime,priorityValue,priorityColor} from './lib/schedule.mjs'
 export {priorities} from './lib/schedule.mjs'
 export const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 export const icon=(n,size=18)=>'<svg viewBox="0 0 24 24" width="'+size+'" height="'+size+'" stroke="currentColor" stroke-width="1.85" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[n]+'</svg>'
@@ -21,7 +21,7 @@ export const options=(obj,val)=>Object.entries(obj).map(([k,v])=>'<option value=
 export const dateTime=d=>d&&Number.isFinite(+new Date(d))?new Date(d).toLocaleString('ru',{dateStyle:'medium',timeStyle:'short'}):'Нет данных'
 export const empty=(text,n='Inbox')=>'<div class="empty">'+icon(n,26)+esc(text)+'</div>'
 export const open=t=>!t.archived&&t.status!=='done'
-export const ordered=tasks=>tasks.slice().sort((a,b)=>Number(a.status==='done')-Number(b.status==='done')||dueOrder(a.due).localeCompare(dueOrder(b.due))||priorityValue(b.priority)-priorityValue(a.priority)||a.title.localeCompare(b.title,'ru'))
+export const ordered=tasks=>tasks.slice().sort(byDeadline)
 export const isAttention=(t,day,time=clockTime())=>open(t)&&(t.due===day||pastDue(t.due,day,time)||t.status==='error'||(t.status==='waiting'&&t.owner==='dot'))
 export const dateInZone=(value,settings)=>new Intl.DateTimeFormat('sv-SE',{timeZone:settings.timeZone||undefined,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value))
 export const today=(settings,offset=0)=>dateKey(offset,new Date(dateInZone(Date.now(),settings)+'T12:00:00'))

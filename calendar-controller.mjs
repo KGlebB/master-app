@@ -1,5 +1,5 @@
-import {btn,esc,icon,options,empty,today} from './components.mjs'
-import {scopeOptions} from './lib/planning.mjs'
+import {btn,esc,icon,empty,today} from './components.mjs'
+import {calendarLinks,mountCalendarLinks,savedScope} from './calendar-links.mjs'
 import {placementOf} from './lib/relations.mjs'
 import {subfolder} from './lib/local.mjs'
 import {CalendarStore} from './lib/calendar-store.mjs'
@@ -18,7 +18,6 @@ const span=(r,zone)=>{
 }
 const field=(name,title,value,type='text',attr='')=>'<label>'+title+'<input required type="'+type+'" name="'+name+'" value="'+esc(value)+'" '+attr+'></label>'
 const label=(key,value)=>'<div class="kv"><span>'+esc(key)+'</span><b>'+esc(value)+'</b></div>'
-const select=(name,title,items,value)=>'<label>'+title+'<select name="'+name+'">'+options(items,value)+'</select></label>'
 const action=(name,caption,id='',glyph='',css='outline')=>btn(name,(glyph?icon(glyph,16):'')+esc(caption),css,id)
 const buttons=(...list)=>'<div class="actions cdlg-actions">'+list.join('')+'</div>'
 const sourceURL='https://rasp.pskgu.ru/preps/nikiforovgb.html'
@@ -113,33 +112,17 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
    }
   },'Сохраняется…')
  }
- function context(fields){
+ function context(fields,previous){
+  // Keep historical links intact when only the name or the interval changed.
+  if(previous&&fields.taskId===previous.taskId&&fields.scope===savedScope(previous)){
+   const {taskId,projectId,activityId}=previous
+   return {taskId,projectId,activityId}
+  }
   const t=task(fields.taskId)
   const scope=fields.scope||placementOf(t)
   const projectId=scope?.startsWith('p:')?scope.slice(2):''
   const activityId=scope?.startsWith('a:')?scope.slice(2):state().projects.find(p=>p.id===projectId)?.activityId||''
   return {taskId:t?.id||'',projectId,activityId}
- }
- function links(r){
-  const choices=[['','Без задачи']]
-  for(const t of state().tasks){
-   if(t.owner==='me'&&(!t.archived||t.id===r.taskId))choices.push([t.id,t.title])
-   // Preserve an existing link on unrelated edits without exposing the assignment.
-   else if(t.id===r.taskId)choices.push([t.id,'Сохранить прежнюю связь'])
-  }
-  const scope=r.projectId?'p:'+r.projectId:r.activityId?'a:'+r.activityId:''
-  return '<details class="cdlg-bind"'+(scope||r.taskId?' open':'')+'><summary>Связь с задачей или проектом</summary>'+
-   select('taskId','Задача',Object.fromEntries(choices),r.taskId)+
-   select('scope','Деятельность или проект',scopeOptions(state(),scope),scope)+'</details>'
- }
- function mountLinks(){
-  const f=modal.querySelector('form').elements
-  f.taskId.onchange=()=>{
-   const t=task(f.taskId.value)
-   if(t?.owner!=='me')return
-   if(!f.title.value.trim())f.title.value=t.title
-   f.scope.value=placementOf(t)
-  }
  }
  function edit(r,kind='plan',when=''){
   if(r?.kind==='read')return
@@ -160,18 +143,18 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
    field('title','Название',r?.title||'','text','maxlength="4096" placeholder="Например, проверка работ"')+
    '<div class="cdlg-dates">'+field('start','Начало',start,'datetime-local')+
    (running?'<p>Таймер работает</p>':field('end','Окончание',end,'datetime-local'))+'</div>'+
-   links(r||{})+extra,async d=>{
+   calendarLinks(r||{})+extra,async d=>{
     const data=JSON.stringify(d)
     if(data!==previous){previous=data;opId=uuid()}
     const from=r&&start===d.start?r.start:utc(d.start,zone())
     const until=running?'':r&&end===d.end?r.end:utc(d.end,zone())
     if(running&&from>iso())throw Error('Начало работающего таймера не может быть в будущем.')
-    const next={...r,id:key,kind,title:d.title,start:from,end:until,...context(d)}
+    const next={...r,id:key,kind,title:d.title,start:from,end:until,...context(d,r)}
     await store.save(next,{base:r||null,opId})
     cal.date=d.start.slice(0,10)
     finish(work?'Время учтено':'Дело сохранено')
    },'Сохранить',r?action('calDelete','Удалить',key,'Trash2','textlink cdlg-delete'):'')
-  mountLinks()
+  mountCalendarLinks(modal.querySelector('form'),state())
   if(!r){
    const f=modal.querySelector('form').elements
    let spanMs=3600000
@@ -220,11 +203,11 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
    return startTimer({title:plan.title,sourceType:'plan',sourceId:plan.id,
     taskId:plan.taskId,projectId:plan.projectId,activityId:plan.activityId})
   }
-  show('Запустить таймер',field('title','Чем займётесь?','','text','maxlength="4096"')+links({}),d=>{
+  show('Запустить таймер',field('title','Чем займётесь?','','text','maxlength="4096"')+calendarLinks(),d=>{
    if(!d.title.trim())throw Error('Укажите название.')
    return startTimer({title:d.title,...context(d),sourceType:d.taskId?'task':'',sourceId:d.taskId},false,true)
   },'Запустить')
-  mountLinks()
+  mountCalendarLinks(modal.querySelector('form'),state())
  }
  function stop(id,paused){
   const r=record(id)
