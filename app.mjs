@@ -66,7 +66,12 @@ function render(options){
  }
 }
 const notebook=noteController({ui,dialog:$('#note-dialog'),modal,show,toast,guarded,render})
-const finance=financeController()
+const finance=financeController(()=>{
+ if(!ui.live)return
+ sessionStorage.removeItem('masterapp.mode')
+ sessionStorage.removeItem('masterapp.target')
+ location.replace(redirect)
+})
 const calendar=calendarController({ui,modal,show,render,guarded,toast,go,state:()=>db.state})
 function toast(msg,permanent=false){
  clearTimeout(toastTimer)
