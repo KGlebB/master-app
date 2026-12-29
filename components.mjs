@@ -16,7 +16,7 @@ export function priorityFlag(t){
 // Owners are persisted in the existing journal. ChatGPT is an import source.
 export const agents={dot:{name:'dot',image:'assets/orbit.svg'}}
 export const owners={me:'Я',...Object.fromEntries(Object.entries(agents).map(([id,a])=>[id,a.name]))}
-export const sections={home:['Главная','LayoutGrid'],calendar:['Календарь','CalendarDays'],plan:['Планирование','Layers'],log:['Агенты','Bot'],service:['Состояние сервиса','HeartPulse']}
+export const sections={home:['Главная','LayoutGrid'],calendar:['Календарь','CalendarDays'],plan:['Планирование','Layers'],log:['Агенты','Bot'],service:['Состояние сервиса','HeartPulse'],rental:['Аренда сервера','Server']}
 export const options=(obj,val)=>Object.entries(obj).map(([k,v])=>'<option value="'+esc(k)+'" '+(k===val?'selected':'')+'>'+esc(v)+'</option>').join('')
 export const dateTime=d=>d&&Number.isFinite(+new Date(d))?new Date(d).toLocaleString('ru',{dateStyle:'medium',timeStyle:'short'}):'Нет данных'
 export const empty=(text,n='Inbox')=>'<div class="empty">'+icon(n,26)+esc(text)+'</div>'

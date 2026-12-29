@@ -1,6 +1,7 @@
 import {esc,icon} from './components.mjs'
 
 const minute=60000
+export const resourceMaxAge=3*minute
 const valid=n=>Number.isFinite(n)&&n>=0
 const load=n=>valid(n)&&n<=100?n:null
 const number=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:1})
@@ -15,7 +16,7 @@ export function resourceStatus(health,settings={},now=Date.now()){
  if(!Number.isSafeInteger(data.at)||data.at<=0||data.at>now+minute)return {error:'Нет данных о ресурсах'}
  const clock=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:settings.timeZone||undefined})
  const time=clock.format(data.at)
- if(now-data.at>=3*minute||data.error)return {error:'Нет свежих данных',time:new Date(data.at).toLocaleString('ru-RU',
+ if(now-data.at>=resourceMaxAge||data.error)return {error:'Нет свежих данных',time:new Date(data.at).toLocaleString('ru-RU',
   {timeZone:settings.timeZone||undefined,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}
  const gpus=Array.isArray(data.gpus)?data.gpus.filter(g=>g&&typeof g.name==='string').slice(0,32):[]
  const gpuLoads=gpus.map(g=>load(g.percent)).filter(v=>v!=null)
@@ -50,7 +51,7 @@ export function resourceTile(info){
  const summary=info.error?'<span class="load-missing">'+esc(info.error)+'</span>':
   '<span class="load-brief">'+info.metrics.map(({key,value})=>
    '<span><small>'+key+'</small><b>'+percent(value)+'</b>'+meter(value)+'</span>').join('')+'</span>'
- return '<span class="load-mini"><span class="load-heading"><strong>Ресурсы</strong><small>'+esc(info.time)+'</small></span>'+summary+'</span>'
+ return '<span class="load-mini"><span class="load-heading"><strong>Ресурсы Queue1407</strong><small>'+esc(info.time)+'</small></span>'+summary+'</span>'
 }
 
 function trend(points){

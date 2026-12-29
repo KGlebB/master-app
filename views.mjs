@@ -3,12 +3,13 @@ import {clockTime,pastDue} from './lib/schedule.mjs'
 import {placementOf} from './lib/relations.mjs'
 import {scopeName} from './lib/planning.mjs'
 import {planning,taskRow,workList} from './planning.mjs'
-import {rentalStatus,rentalTile,rentalPanel} from './clore.mjs'
-import {resourceStatus,resourceTile,resourcePanel} from './resources.mjs'
+import {rentalStatus} from './clore.mjs'
+import {rentalPage,servicePage,serviceIssues,staleReport,statusCards} from './service.mjs'
 import {calendarHome,calendarPage} from './calendar.mjs'
 import {esc,icon,btn,ib,link,statuses,assignmentStatuses,agents,sections,dateTime,empty,open,ordered,isAttention,dateInZone,today,dueText,tabs,title,badge} from './components.mjs'
 export * from './components.mjs'
 export {taskRow} from './planning.mjs'
+export {staleReport}
 
 export const eventTitle=(e,task)=>agents[task?.owner]&&e.kind==='task'?e.title.replace(/^Задача · /,'Поручение · '):e.title
 export function events(items,state,compact=false){
@@ -28,11 +29,6 @@ export function events(items,state,compact=false){
    (e.notes?'<span class="excerpt">'+esc(e.notes)+'</span>':'')+'</span>','event',e.id)
  }).join('')||empty('Пока нет событий','Activity')
 }
-export function staleReport(health,now=Date.now()){
- if(!health?.assigned)return false
- const last=Date.parse(health.lastRunAt||health.registeredAt)
- return !Number.isFinite(last)||now-last>=3600000
-}
 export function attention(state,ui,full=false){
  const day=today(state.settings)
  const time=clockTime(state.settings)
@@ -50,9 +46,12 @@ export function attention(state,ui,full=false){
  const rental=rentalStatus(ui.health)
  if(staleReport(ui.health))warnings.push(btn('go',icon('Clock3')+'Нет свежего отчёта исполнителя'+(rental?' · данные Clore.ai устарели':''),'notice','service'))
  else if(rental)for(const reason of rental.alerts){
-  warnings.push(btn('go',icon('TriangleAlert')+'<span>Clore.ai · '+esc(reason)+'</span>','notice rental-alert','service'))
+  warnings.push(btn('go',icon('TriangleAlert')+'<span>Clore.ai · '+esc(reason)+'</span>','notice rental-alert','rental'))
  }
- if(ui.failed||ui.health?.error||ui.manualBackupError||ui.backupError||ui.backupWarnings)warnings.push(btn('go',icon('CircleAlert')+'Ошибка сервиса','notice','service'))
+ const issues=serviceIssues(ui)
+ if(ui.failed||issues.worker)warnings.push(btn('go',icon('CircleAlert')+'Ошибка сервиса','notice','service'))
+ if(issues.copies)warnings.push(btn('serviceTab',icon('CircleAlert')+'Проверьте резервные копии','notice','backups'))
+ if(ui.pushError)warnings.push(btn('serviceTab',icon('CircleAlert')+'Проверьте push-уведомления','notice','settings'))
  const lines=items.map(t=>{
   const [kind,reason,symbol]=t.status==='error'?['late','Ошибка','CircleAlert']:pastDue(t.due,day,time)?['late','Срок истёк · '+dueText(t.due,day).toLowerCase(),'Clock3']:t.status==='waiting'&&t.owner==='dot'?['wait','dot ждёт ответа','MessagesSquare']:['doing','Срок сегодня','CalendarDays']
   const projects=full&&placementOf(t)?esc(scopeName(state,placementOf(t))):''
@@ -71,10 +70,6 @@ function home(state,ui,alerts){
  const team=Object.values(agents)
  const tile=(key,n,caption,image)=>btn('go',tileTitle(sections[key][0])+
   '<span class="figure"><b>'+n+'</b><span>'+esc(caption)+'</span></span><img src="./assets/'+image+'.svg" alt="">','tile destination '+key,key)
- const health=ui.health||{}
- const report=health.error||staleReport(health)?'Проверить':health.lastRunAt?'Отчёт в '+dateTime(health.lastRunAt).slice(-5):health.assigned?'Ожидается':'Нет отчёта'
- const last=ui.read?dateTime(ui.read).slice(-5):'Нет данных'
- const serviceLine=(label,value,symbol,warn=false)=>'<span class="status-line'+(warn?' caution':'')+'">'+icon(symbol,16)+label+'<b>'+esc(value)+'</b></span>'
  const important=alerts.n?plural(alerts.n,['уведомление','уведомления','уведомлений']):'Всё в порядке'
  const headline=alerts.n?'Требует внимания':'Уведомления'
  const recent=state.events.slice(0,3)
@@ -85,11 +80,7 @@ function home(state,ui,alerts){
   tile('log',team.length,team.map(a=>a.name).join(', '),'orbit')+
   '<section class="tile activity">'+title('Последние события',btn('allEvents','Все'+icon('ArrowRight',15),'textlink','','Вся история'))+
   (recent.length?events(recent,state,true):empty('Здесь появятся первые изменения','History'))+'</section>'+
-  btn('go',tileTitle('Состояние сервиса')+'<span class="service-lines">'+
-   serviceLine('Хранилище',ui.live?'Яндекс Диск':'Демо-режим',ui.live?'Cloud':'Monitor')+
-   serviceLine('Обновлено',ui.failed?'Ошибка':last,'RefreshCw',!!ui.failed)+
-   serviceLine(alerts.rental?'Queue1407':'Фоновые операции',ui.live?report:'Недоступны','Activity',!!health.error||staleReport(health))+
-  '</span>'+rentalTile(alerts.rental)+resourceTile(resourceStatus(health,state.settings)),'tile status-tile','service')+'</div>'
+  statusCards(state,ui,alerts.rental,tileTitle)+'</div>'
 }
 function exchangePanel(ui){
  if(!ui.live)return ''
@@ -126,54 +117,13 @@ function logPage(state,ui){
  '<div class="agent-bar">'+tabs('log',{assignments:'Поручения',journal:'Журнал'},journal?'journal':'assignments')+
  btn('addAssignment',icon('Plus',16)+'Новое поручение','outline',agentId)+'</div>'+contents+'</section>'
 }
-const keyVal=(a,v)=>'<div class="kv"><span>'+a+'</span><b>'+esc(v)+'</b></div>'
-function service(state,ui,alerts){
- const h=ui.health||{},p=ui.push||{}
- const last=state.events.find(e=>e.author==='dot')
- const disk=ui.live
- const copies='<section class="panel">'+title('Резервные копии',icon('Database'))+
- '<p>'+(ui.backupError?'Список копий недоступен':ui.backups===null?'Проверка списка…':ui.backups.length?'Последняя копия от '+dateTime(ui.backups[0].createdAt):'Подтверждённых копий пока нет')+'</p>'+
- (ui.backupWarnings?'<p class="late">Пропущены повреждённые отметки копий — '+ui.backupWarnings+'.</p>':'')+
- (ui.manualBackupError?'<p class="late">'+esc(ui.manualBackupError)+'</p>':'')+
- (ui.recovery?'':btn('backup',icon('CloudUpload')+'Создать копию','outline'))+
- (ui.backups||[]).map(b=>btn('verify',icon('FileCheck2')+dateTime(b.createdAt)+icon('ChevronRight',15),'backupline',b.name,'Проверить копию от '+dateTime(b.createdAt))).join('')+
- ((ui.backups?.length===ui.backupLimit)?btn('older','Показать ещё','more'):'')+'</section>'
- if(ui.recovery)return '<div class="grid service"><section class="panel">'+title('Восстановление')+
- '<p>Запись в рабочий журнал приостановлена. Повторите чтение или выберите копию для проверки и восстановления в отдельную папку.</p>'+
- btn('logout','Выйти','outline')+'</section>'+copies+'</div>'
- return '<div class="grid service">'+rentalPanel(alerts.rental,state.settings)+resourcePanel(resourceStatus(h,state.settings))+
- '<section class="panel">'+title('Хранилище',ib('refresh','RefreshCw','Синхронизировать'))+
- '<p>'+(disk?'Папка приложения на Яндекс Диске.':'Демонстрационные данные этой вкладки. Здесь нельзя хранить личные записи.')+'</p>'+
- keyVal('Последнее чтение',dateTime(ui.read))+keyVal('Последняя запись в сеансе',dateTime(ui.write))+
- keyVal('Событие от dot',dateTime(last?.recordedAt))+
- keyVal('Часовой пояс',state.settings.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone)+
- '<div class="actions">'+(disk?btn('checkDisk','Проверить запись и чтение','outline')+btn('probe','Проверить синхронизацию','outline')+btn('logout','Выйти','outline'):btn('connect','Подключить Диск','primary'))+btn('zone','Часовой пояс','outline')+'</div>'+
- (disk?'<p>Быстрый вход сразу открывает Яндекс ID при новом запуске. Используйте на личном устройстве. Токен остаётся в памяти страницы. Кнопка «Выйти» отключает быстрый вход.</p>'+
- btn('quickLogin',ui.quickLogin?'Отключить быстрый вход':'Включить быстрый вход','outline'):'')+'</section>'+copies+
- (ui.recovery?'':'<section class="panel">'+title('Календарь',icon('CalendarDays'))+
- '<p>Расписание ПсковГУ, изменения и отдельные резервные копии календаря.</p>'+
- (h.calendarBackupAt?keyVal('Фоновая копия',dateTime(h.calendarBackupAt)):'')+'<div class="actions">'+
- btn('calOptions','Расписание','outline')+btn('calBackups','Копии календаря','outline')+'</div></section>')+
- '<section class="panel">'+title('Фоновые операции',icon('Activity'))+
- '<p>Копирование и рассылка выполняются на подключённом сервере.</p>'+
- (staleReport(h)?'<p class="late">Нет свежего отчёта. Проверьте, работает ли исполнитель. Данные сайта остаются на Диске.</p>':'')+
- (h.assigned?keyVal('Устройство','MasterApp '+String(h.id||'').slice(0,8)):'')+
- keyVal('Последний отчёт',dateTime(h.lastRunAt))+keyVal('Попытка копирования',dateTime(h.lastBackupAttemptAt))+keyVal('Последнее восстановление',dateTime(h.lastRestoreAt))+
- (disk?'<div class="actions">'+btn('pair','Подключить исполнителя','outline')+'</div>':'')+
- (h.error?'<p class="late">'+esc(h.error)+'</p>':'')+'</section>'+
- '<section class="panel">'+title('Push-уведомления',icon('Bell'))+'<p>Изменения расписания, сроки, вопросы dot и ошибки. Подробности доступны после входа.</p><p>'+
- (!disk?'Доступно после подключения Диска.':esc(p.reason||(p.supported?(p.enabled?'Включены на этом устройстве':'Выключены на этом устройстве'):'Проверка доступности…')))+'</p>'+
- (ui.pushError?'<p role="alert" class="late">'+esc(ui.pushError)+'</p>':'')+
- (ui.pushPending?'<p role="status">Ожидаем ответ браузера. Можно продолжить работу с задачами.</p>':
- disk&&p.supported?btn('push',p.enabled?'Отключить':'Включить','outline'):'')+'</section></div>'
-}
 export function dashboard(state,ui){
  if(ui.recovery)return '<main class="recovery"><header><h1>Состояние сервиса</h1></header><div class="warning">'+esc(ui.failed)+
- btn('refresh','Повторить','textlink')+btn('connect','Войти заново','textlink')+'</div><article>'+service(state,ui)+'</article></main>'
+ btn('refresh','Повторить','textlink')+btn('connect','Войти заново','textlink')+'</div><article>'+servicePage(state,ui)+'</article></main>'
  const alerts=attention(state,ui)
  const page=ui.page
- const action=({home:['create','Создать'],calendar:['calNew','Добавить дело'],plan:['create','Создать'],log:['addEvent','Добавить запись'],service:['refresh','Обновить']})[page]
- const content=({home,calendar:calendarPage,plan:planning,log:logPage,service})[page](state,ui,alerts)
+ const action=({home:['create','Создать'],calendar:['calNew','Добавить дело'],plan:['create','Создать'],log:['addEvent','Добавить запись']})[page]||['refresh','Обновить']
+ const content=({home,calendar:calendarPage,plan:planning,log:logPage,service:servicePage,rental:rentalPage})[page](state,ui,alerts)
  return '<aside><div class="brand"><img src="./mark.svg" width="35" height="35" alt="">Мастер-апп</div><nav>'+
  Object.entries(sections).map(([k,[name,n]])=>btn('go',icon(n,19)+name,k===page?'current':'',k)).join('')+
  '</nav><footer>'+btn('go',icon(ui.live?'CloudCheck':'Monitor',18)+(ui.live?'Яндекс Диск':'Демо-режим'),'mode','service')+
@@ -181,7 +131,7 @@ export function dashboard(state,ui){
  '<div class="overlay" data-act="menu"></div><main><header>'+ib('menu','Menu','Меню')+'<h1>'+sections[page][0]+(ui.live?'':btn('connect','Демо · Подключить Диск','mobilemode'))+'</h1>'+
  btn('search',icon('Search',18)+'<span>Поиск</span><kbd>Ctrl K</kbd>','search','','Поиск')+
  btn('alerts',icon('Bell',21)+(alerts.n?'<i></i>':''),'ib bell','','Уведомления')+
- btn(action[0],icon(page==='service'?'RefreshCw':'Plus',19)+'<span>'+action[1]+'</span>','primary','',''+action[1])+'</header>'+
+ btn(action[0],icon(action[0]==='refresh'?'RefreshCw':'Plus',19)+'<span>'+action[1]+'</span>','primary','',''+action[1])+'</header>'+
  (ui.failed?'<div class="warning">'+esc(ui.failed)+btn('refresh','Повторить','textlink')+(ui.live?btn('connect','Войти заново','textlink'):'')+'</div>':'')+
  '<article>'+content+'</article></main>'
 }

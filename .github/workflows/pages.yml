@@ -66,12 +66,12 @@ jobs:
           assert.equal((await probe(disk)).count,10)
           await probeDot(disk)
           assert.deepEqual(await db.refresh(),copy)
-          assert.deepEqual(Object.keys(sections).sort(),['calendar','home','log','plan','service'])
+          assert.deepEqual(Object.keys(sections).sort(),['calendar','home','log','plan','rental','service'])
           const ids=rows=>rows.map(r=>r.id).sort()
           const values=(html,action)=>[...html.matchAll(/data-act="([^"]+)" data-value="([^"]*)"/g)]
             .filter(m=>m[1]===action).map(m=>m[2]).sort()
-          const render=(page,view='dates',log='assignments')=>{
-            const html=dashboard(copy,{page,view,log,filter:'all',agentFilter:'all',limit:100,backups:[meta]})
+          const render=(page,view='dates',log='assignments',serviceTab)=>{
+            const html=dashboard(copy,{page,view,log,serviceTab,filter:'all',agentFilter:'all',limit:100,backups:[meta]})
             assert.ok(html.includes('<main>'))
             return html
           }
@@ -84,7 +84,11 @@ jobs:
           const saved=await calendar.backup()
           assert.deepEqual((await calendar.restore(saved.name,storage())).records,calendar.records)
           assert.deepEqual(await db.refresh(),copy)
-          assert.ok(render('service').includes(meta.name))
+          assert.deepEqual(values(render('service'),'serviceTab'),['backups','overview','settings'])
+          assert.ok(render('service',undefined,undefined,'backups').includes(meta.name))
+          assert.ok(render('service',undefined,undefined,'settings').includes('data-act="zone"'))
+          assert.ok(render('rental').includes('<h1>Аренда сервера'))
+          assert.deepEqual(values(render('rental'),'serviceTab'),[])
           for(const view of ['tree','dates']){
             const plan=render('plan',view)
             assert.deepEqual(values(plan,'toggle'),ids(copy.tasks.filter(t=>t.owner==='me'&&!t.archived)))

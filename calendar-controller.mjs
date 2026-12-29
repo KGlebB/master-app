@@ -280,7 +280,7 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
    label('Последнее изменение',stamp(s.changedAt,zone()))+
    (s.from&&s.to?label('Проверенные даты',s.from+' — '+s.to):'')+
    (s.error||cal.error?'<p class="late">'+esc(s.error||cal.error)+'</p>':'')+
-   (ui.live?buttons(action('go','Уведомления на этом устройстве','service','Bell')):
+   (ui.live?buttons(action('serviceTab','Уведомления на этом устройстве','settings','Bell')):
     '<p>Для автоматической загрузки подключите Яндекс Диск.</p>')+
    (offerBrowser?'<label class="choice"><input type="checkbox" name="auto" '+(localImport()?'checked':'')+'>Проверять расписание в браузере при открытии</label>'+
     '<p>Для прямой загрузки нужны доступ к ПсковГУ через VPN и разрешение сайта на чтение страницы из браузера. После подключения сервера проверки выполняет Queue1407.</p>':''),

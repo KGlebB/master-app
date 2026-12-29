@@ -17,6 +17,7 @@ import {probe} from './lib/probe.mjs'
 import {awaitingPair,completePair,parsePair,setupPair,cancelPair} from './lib/pair.mjs'
 import {togglePush,pushStatus} from './lib/notifications.mjs'
 import {nextRentalBoundary} from './clore.mjs'
+import {resourceMaxAge} from './resources.mjs'
 import {beforeCalendarRender,afterCalendarRender,calendarNavigate,updateCalendarClocks} from './calendar.mjs'
 import {calendarController} from './calendar-controller.mjs'
 import {esc,icon,btn,ib,link,statuses,assignmentStatuses,priorities,agents,owners,sections,options,dateTime,empty,taskRow,events,eventTitle,attention,dashboard,today,dot} from './views.mjs'
@@ -32,8 +33,21 @@ const project=v=>db.state.projects.find(p=>p.id===v)
 function render(){
  if(!db)return
  const position=beforeCalendarRender(app)
+ const preserve=app.dataset.page===ui.page&&['home','service','rental'].includes(ui.page)
+ const active=preserve&&app.contains(document.activeElement)?document.activeElement:null
+ const top=window.scrollY
+ app.dataset.page=ui.page
  app.innerHTML=dashboard(db.state,ui)
  afterCalendarRender(app,position)
+ if(preserve){
+  if(active?.dataset.act&&!modal.open){
+   const scope=app.querySelector(active.closest('article')?'article':active.closest('aside')?'aside':'header')
+   const target=scope&&[...scope.querySelectorAll('button[data-act]')].find(b=>
+    b.dataset.act===active.dataset.act&&b.dataset.value===active.dataset.value)
+   target?.focus({preventScroll:true})
+  }
+  if(window.scrollY!==top)window.scrollTo(0,top)
+ }
 }
 const calendar=calendarController({ui,modal,show,render,guarded,toast,go,state:()=>db.state})
 function toast(msg,permanent=false){
@@ -322,17 +336,20 @@ function confirmProbe(){
   },'Начать проверку')
 }
 let rentalTimer
+const showsResources=()=>ui.page==='home'||ui.page==='rental'
 function scheduleRentalAlert(){
  clearTimeout(rentalTimer)
- const now=Date.now(),at=nextRentalBoundary(ui.health,now)
- if(at===null)return
+ const now=Date.now(),sample=ui.health?.resources?.at
+ const expiry=Number.isSafeInteger(sample)&&sample<=now+60000?sample+resourceMaxAge:0
+ const at=Math.min(nextRentalBoundary(ui.health,now)??Infinity,expiry>now?expiry:Infinity)
+ if(!Number.isFinite(at))return
  rentalTimer=setTimeout(()=>{
   if(!document.hidden&&Date.now()>=at)render()
   scheduleRentalAlert()
  },Math.max(250,at-now))
 }
 async function updateHealth(force=false){
- if(!ui.live||(!force&&Date.now()-(ui.healthChecked||0)<(ui.page==='home'?45000:300000)))return
+ if(!ui.live||(!force&&Date.now()-(ui.healthChecked||0)<(showsResources()?45000:300000)))return
  const read=async path=>{try{return JSON.parse(await adapter.read(path))}catch(e){if(e.status===404)return null;throw e}}
  const current=ui.healthRequest=(ui.healthRequest||0)+1
  let next
@@ -355,12 +372,12 @@ async function updateHealth(force=false){
   if(ui.health?.resources)next.resources={error:true,at:ui.health.resources.at}
  }
  if(current!==ui.healthRequest)return
- const changed=JSON.stringify(ui.health)!==JSON.stringify(next)
+ const changed=!ui.healthChecked||JSON.stringify(ui.health)!==JSON.stringify(next)
  ui.health=next
  ui.healthChecked=Date.now()
  if(changed){
   scheduleRentalAlert()
-  if(['home','service'].includes(ui.page)&&!modal.open)render()
+  if(showsResources()||ui.page==='service')render()
  }
 }
 async function readPush(){
@@ -411,15 +428,24 @@ async function sync(){
  if(ui.page==='service')await serviceInfo()
  else await updateHealth()
 }
-function go(page){
+function go(page,tab='overview'){
  modal.close()
  document.body.classList.remove('menu')
  ui.page=page
+ if(page==='service')ui.serviceTab=tab
  document.title=sections[page][0]+' · Мастер-апп'
  render()
  window.scrollTo(0,0)
  if(page==='service')serviceInfo().catch(failure)
- else if(page==='home')updateHealth().catch(failure)
+ else if(showsResources())updateHealth(page==='rental').catch(failure)
+}
+function selectServiceTab(tab){
+ if(ui.page!=='service'||modal.open)go('service',tab)
+ else if(ui.serviceTab!==tab){
+  ui.serviceTab=tab
+  render()
+ }
+ app.querySelector('.service-tabs .selected')?.focus({preventScroll:true})
 }
 function quick(kind,t,patch){
  const save=saveForm(kind,t.id,t)
@@ -513,6 +539,7 @@ const actions={
  ...historyActions(ui,render),
  ...calendar.actions,
  menu:()=>document.body.classList.toggle('menu'),close:()=>modal.close(),
+ serviceTab:selectServiceTab,
  go:v=>{
   if(v==='log')Object.assign(ui,{log:'assignments',agentFilter:'all',limit:60})
   go(v)
@@ -603,6 +630,11 @@ document.addEventListener('click',e=>{
  }catch(error){failure(error)}
 })
 document.addEventListener('keydown',e=>{
+ if(e.target.matches?.('.service-tabs [role=tab]')&&!busy&&!e.altKey&&!e.metaKey&&!e.ctrlKey){
+  const choices=[...e.target.parentElement.children],i=choices.indexOf(e.target),n=choices.length
+  const index=({ArrowRight:(i+1)%n,ArrowLeft:(i+n-1)%n,Home:0,End:n-1})[e.key]
+  if(Number.isInteger(index)){e.preventDefault();selectServiceTab(choices[index].dataset.value);return}
+ }
  if(e.key==='Escape')document.body.classList.remove('menu')
  if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();if(db&&!ui.recovery&&!modal.open&&!busy)search()}
 })
@@ -693,12 +725,17 @@ async function start(){
   navigator.serviceWorker?.getRegistration?.(redirect).then(reg=>{
    if(reg?.scope===redirect)return reg.update()
   }).catch(()=>{})
-  const check=()=>{if(!document.hidden&&!modal.open&&!busy&&Date.now()-ui.read>30000)sync().catch(failure)}
+  const check=()=>{
+   if(document.hidden||modal.open||busy)return
+   if(Date.now()-ui.read>30000)sync().catch(failure)
+   else if(showsResources())updateHealth().catch(failure)
+  }
   document.addEventListener('visibilitychange',()=>{
-   if(!document.hidden&&!modal.open&&!busy&&(ui.health?.clore||ui.health?.resources)){
+   // Re-evaluate elapsed deadlines even when a dialog defers network requests.
+   if(!document.hidden&&(ui.health?.clore||ui.health?.resources)){
     ui.healthChecked=0
     render()
-    if(Date.now()-ui.read<=30000)updateHealth(true).catch(failure)
+    if(!modal.open&&!busy&&!showsResources()&&Date.now()-ui.read<=30000)updateHealth(true).catch(failure)
    }
    check()
   })

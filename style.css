@@ -67,6 +67,25 @@ kbd{font:600 11px Manrope,sans-serif;padding:2px 6px;border-radius:5px;backgroun
 .prtitle{display:flex;gap:10px;align-items:center;font-size:17px;font-weight:750}.excerpt{font-size:13px;color:var(--muted);font-weight:500}
 .project progress{accent-color:var(--blue);width:100%;height:12px;margin-top:12px}.back,.detail{margin-bottom:16px}.detail p{margin:6px 0}
 .service p{margin-bottom:13px}.kv,.backupline{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--line);font-size:13px}
+.service-tabs{gap:26px;margin-bottom:20px}
+.service-tabs button{min-height:44px;padding:8px 3px 12px;gap:6px;font-size:14px}
+.service-tabs button:focus-visible{outline-offset:-3px}
+.tab-problem{width:7px;height:7px;border-radius:50%;background:#c12d44}
+.service .panel .title>svg,.rental-page .panel .title>svg{color:var(--blue)}
+.service .panel p:last-child,.rental-page .panel p:last-child{margin-bottom:0}
+.service .panel .kv:last-child{border-bottom:0;padding-bottom:0}
+.service .kv+p{margin-top:14px}
+.service button.outline,.backup-controls button{max-width:100%;white-space:normal;height:auto;min-height:42px;padding-block:9px}
+.backup-controls{grid-column:1/-1;display:flex;align-items:center;gap:14px;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}
+.backup-controls p{margin:0}
+.rental-page{grid-template-columns:minmax(0,1fr)}
+.rental-page .panel .title+p{margin-bottom:14px}
+@media(max-width:530px){
+ .service-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-bottom:14px}
+ .service-tabs button{font-size:13px;justify-content:center;gap:4px;padding-inline:0}
+ .service .actions{display:grid;grid-template-columns:minmax(0,1fr)}
+ .service button.outline,.backup-controls button{justify-content:center;width:100%;font-size:13px;padding-inline:10px;text-align:center}
+}
 .kv span{color:var(--muted)}.kv b{text-align:right}
 .warning{padding:14px;border-radius:10px;background:#fff0dd;margin-bottom:14px}.warning button{margin-left:16px}
 #toasts:not(:empty){position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:13px 18px;background:#192c4b;border-radius:12px;color:white;box-shadow:0 7px 33px #25365133;max-width:90vw;width:max-content;z-index:8}
@@ -191,17 +210,17 @@ button.tile{display:flex;align-items:stretch;flex-direction:column;justify-conte
 .round.folder{background:#e8f3ff;color:#2e6ce2}
 .round.agent{background:#f0ebff;color:#7752dd}
 .round.personal{background:#e2f8f0;color:#078368}
-.status-tile{grid-area:status}
-.status-tile .tile-title{font-size:clamp(17px,1.7cqw,21px)}
-.service-lines{display:grid;width:100%;margin-top:16px;gap:4px}
-.status-line{display:flex;gap:8px;align-items:center;font-weight:550;font-size:clamp(12px,1.17cqw,14px);color:#5d6d85;letter-spacing:-.01em;min-height:40px}
+.status-cards{grid-area:status;display:grid;grid-template-columns:minmax(0,1fr);gap:inherit;min-width:0}
+.status-cards .tile{padding-block:min(var(--inset),18px)}
+.status-cards .tile-title{font-size:clamp(17px,1.7cqw,21px)}
+.service-lines{display:grid;width:100%;margin-top:10px;gap:2px}
+.status-line{display:flex;gap:8px;align-items:center;font-weight:550;font-size:clamp(12px,1.17cqw,14px);color:#5d6d85;letter-spacing:-.01em;min-height:24px}
 .status-line svg{color:#8495ad}
 .status-line b{margin-left:auto;font-weight:680;color:#293954;text-align:right}
 .status-line.caution b{color:#b34424}
-.status-tile:has(.rental-mini) .service-lines{gap:2px;margin-top:10px}
-.status-tile:has(.rental-mini) .status-line{min-height:24px}
-.rental-mini{display:grid;gap:5px;width:100%;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:clamp(12px,1.14cqw,14px)}
-.rental-label,.rental-amount,.rental-amount b,.rental-panel h2,.rental-status,.service .rental-alert{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rental-empty{margin-top:12px;line-height:1.6;color:var(--muted);font-weight:550;font-size:13px}
+.rental-mini{display:grid;gap:5px;width:100%;margin-top:10px;font-size:clamp(12px,1.14cqw,14px)}
+.rental-label,.rental-amount,.rental-amount b,.rental-panel h2,.rental-status,.rental-panel .rental-alert{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .rental-label,.rental-amount{justify-content:space-between;min-width:0}
 .rental-label strong{font-size:inherit;letter-spacing:-.02em}
 .rental-mini .rental-label{margin-bottom:2px}
@@ -219,7 +238,7 @@ button.tile{display:flex;align-items:stretch;flex-direction:column;justify-conte
 .rental-metrics b{font-size:clamp(19px,1.65vw,24px);letter-spacing:-.035em}
 .rental-metrics .urgent{background:#fff1f1;color:#a02032;box-shadow:inset 0 0 0 1px #ffcdd3}
 .rental-metrics .urgent b{padding:0;background:none;gap:8px}
-.service .rental-alert{margin:4px 0;font-size:13px;font-weight:700}
+.rental-panel .rental-alert{margin:4px 0;font-size:13px;font-weight:700}
 .rental-panel dl{grid-template-columns:repeat(4,minmax(0,1fr));padding-bottom:15px;border-bottom:1px solid var(--line);margin-bottom:11px}
 .rental-panel dt{color:var(--muted);font-size:12px}
 .rental-panel dd{margin:4px 0 0;font-weight:700;font-size:14px}
@@ -308,7 +327,7 @@ button.tile{display:flex;align-items:stretch;flex-direction:column;justify-conte
  .figure span{font-size:12px}.tile-title{font-size:17px}.jump{width:26px;height:26px}
  .destination img{width:46%;right:1%;bottom:12%}
  .status-line{gap:5px;font-size:12px}.status-line svg{display:none}
- .status-tile .tile-title{font-size:16px}.calendar{min-height:195px}.activity .title h2{font-size:17px}
+ .status-cards .tile-title{font-size:16px}.calendar{min-height:195px}.activity .title h2{font-size:17px}
 }
 @container (max-width:760px){
  .bento{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"calendar calendar" "attention attention" "plan log" "activity activity" "status status";gap:13px}
@@ -339,15 +358,13 @@ button.tile{display:flex;align-items:stretch;flex-direction:column;justify-conte
  .attention{min-height:61px;padding-left:58px;gap:9px}.attention img{width:50px;left:5px}
  .activity{padding-bottom:6px}.activity .title{margin-bottom:0}.activity .title h2{font-size:16px}
  .event.recent{gap:9px;padding:10px 0}.recent strong,.recent small{font-size:12px}
- .status-tile .tile-title{font-size:15px}
- .service-lines{gap:4px}.status-line{font-size:11px;display:block;min-height:0}.status-line b{display:block;text-align:left;font-size:12px}
- .status-line:nth-child(2){display:none}
+ .service-lines{gap:4px}.status-line{min-height:18px}
 }
 @container (max-width:340px){
  .tile{--inset:11px}.tile-title{font-size:15px}
  .destination:not(.attention){min-height:140px}
  .figure span{font-size:11px}
- .status-tile .tile-title{font-size:14px}.status-line b{font-size:11px}
+ .status-cards .tile-title{font-size:15px}
  .attention .tile-title{font-size:14px}.attention .jump{right:12px}
 }
 @media(max-width:630px){
@@ -473,8 +490,6 @@ button.tile{display:flex;align-items:stretch;flex-direction:column;justify-conte
  .destination.plan .figure span{max-width:125px}
  .destination.plan img{max-width:40%}
  .status-tile .service-lines{margin-top:6px}
- .status-tile .status-line{display:flex}
- .status-tile .status-line b{margin-left:auto}
 }
 @container(max-width:495px){
  .tile.plan .tile-title{font-size:clamp(13px,3.75cqw,16px)}
