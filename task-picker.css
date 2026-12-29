@@ -9,22 +9,30 @@
 .task-picker .picker-search input{padding-inline-start:var(--h44)}
 .task-picker [role=listbox]{
  max-height:min(18rem,40dvh);overflow-y:auto;overscroll-behavior:contain;
- border:1px solid var(--line);border-radius:var(--r12);background:var(--surface)
+ border:1px solid var(--line);border-radius:var(--r12);background:var(--raised);
+ padding:var(--s4);scroll-padding:var(--s4)
 }
 .task-picker [role=option],.task-picker .picker-choice{
  display:flex;gap:var(--s12);align-items:center;min-height:var(--h44);min-width:0
 }
-.task-picker [role=option]{cursor:pointer;touch-action:manipulation;padding:var(--s8) var(--s12)}
-.task-picker [role=option]+[role=option]{border-top:1px solid var(--line)}
-.task-picker [role=option]:hover{background:var(--bg)}
-.task-picker [role=option][aria-selected=true]{background:var(--light);box-shadow:inset var(--s4) 0 var(--blue)}
-.task-picker [role=option]>svg{color:var(--blue)}
+.task-picker [role=option]{
+ cursor:pointer;touch-action:manipulation;padding:var(--s8) var(--s12);border-radius:var(--r8)
+}
+.task-picker [role=option]:hover{background:var(--frost)}
+.task-picker [role=option][aria-selected=true]{
+ background:var(--crystal);box-shadow:inset var(--s4) 0 var(--blue);color:var(--ink)
+}
+.task-picker [role=option][aria-selected=false]>svg{color:var(--muted)}
 .task-picker .picker-choice{
- background:var(--light);padding:var(--s4);padding-inline-start:var(--s12);border-radius:var(--r12)
+ background:var(--frost);padding:var(--s4);padding-inline-start:var(--s12);border-radius:var(--r12)
 }
 .task-picker .picker-text{
  display:grid;flex:1;min-width:0;gap:var(--s4);padding-block:var(--s4);
  font-size:var(--fs14);overflow-wrap:anywhere
 }
 .task-picker .picker-text small{color:var(--muted)}
-.task-picker [data-remove]:hover{background:var(--surface);color:var(--blue)}
+.task-picker [role=option][aria-selected=true] small{color:inherit}
+.task-picker [data-remove]:hover{background:var(--raised);color:var(--blue)}
+@media(forced-colors:active){
+ .task-picker [role=option][aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}
+}

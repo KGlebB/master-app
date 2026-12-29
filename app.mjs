@@ -24,6 +24,7 @@ import {beforeCalendarRender,afterCalendarRender,calendarNavigate,updateCalendar
 import {noteController} from './note-controller.mjs'
 import {financeController} from './finance.mjs'
 import {readPins} from './navigation.mjs'
+import {themes} from './appearance.mjs'
 import {appShell} from './shell.mjs'
 import {calendarController} from './calendar-controller.mjs'
 import {field,selectField as select,fieldName,esc,icon,btn,ib,link,statuses,assignmentStatuses,priorities,agents,owners,sections,options,dateTime,empty,taskRow,events,eventTitle,attention,isDotConflict,dashboard,today,dot} from './views.mjs'
@@ -49,6 +50,7 @@ function render(options){
  const active=preserve&&app.contains(document.activeElement)?document.activeElement:null
  const top=window.scrollY
  app.dataset.page=ui.page
+ ui.theme=themes.sync(db.state.settings)
  shell.render(dashboard(db.state,ui),changing,keepFinance)
  if(!keepFinance)finance.mount($('#finance'),adapter,ui.live)
  afterCalendarRender(app,position,options?.revealCalendarId)
@@ -703,6 +705,11 @@ const actions={
    async()=>{const name='restores/'+id();await adapter.ensureDir(name);await db.restore(v,subfolder(adapter,name));toast('');show('Сверка пройдена','<p>Создана отдельная копия в '+(ui.live?'папке приложения на Диске':'деморежиме')+'.</p><code>'+esc(name)+'</code>')},'Восстановить отдельно')
  },'Проверяю копию…')
 }
+app.addEventListener('change',e=>{
+ if(e.target.id!=='appearance-mode')return
+ if(!themes.set(e.target.value))toast('Оформление сохранится до перезагрузки страницы')
+ ui.theme=themes.mode
+})
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-act]')
  if(!b||busy)return

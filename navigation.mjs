@@ -1,5 +1,5 @@
 import {moveRows} from './motion.mjs'
-import {icon,btn,ib,sections} from './components.mjs'
+import {esc,icon,btn,ib,sections} from './components.mjs'
 
 const pinKey='masterapp.navigation.v1'
 export const defaultPins=Object.freeze(['home','calendar','plan','notes'])
@@ -38,9 +38,15 @@ export function navigation(ui){
   btn(ui.live?'refresh':'connect',icon(ui.live?'RefreshCw':'Cloud')+'<span>'+sync+'</span>','sync-action','',sync)+
   '</footer></aside><div class="overlay" data-act="menu"></div>'+dock(ui)
 }
-export function pageHeader(ui,action,alerts){
+export function pageHeader(ui,action,alerts,heading){
  const label=sections[ui.page][0], [command,name]=action
- return '<header class="page-head"><h1 title="'+label+'">'+label+'</h1>'+
+ const year=heading?.date.match(/ \d{4}$/)?.[0]
+ const title=heading?'<h1 class="day-title" aria-label="Главная">'+
+  btn('calOpen','<span>'+esc(heading.weekday)+(year?' · '+year.trim():'')+'</span>'+
+   '<strong>'+esc(year?heading.date.slice(0,-year.length):heading.date)+icon('ChevronDown','sm')+'</strong>',
+   'cal-home-open',heading.day,'Открыть календарь на '+heading.date+' · '+heading.weekday)+'</h1>':
+  '<h1 title="'+label+'">'+label+'</h1>'
+ return '<header class="page-head">'+title+
   '<div class="head-actions glass">'+
   btn('search',icon('Search')+'<span>Поиск</span><kbd>Ctrl K</kbd>','search','','Поиск')+
   btn('alerts',icon('Bell')+(alerts.n?'<i></i>':''),'ib regular bell','','Уведомления')+

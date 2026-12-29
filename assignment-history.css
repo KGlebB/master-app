@@ -10,13 +10,22 @@
 .history-toggle.fold-motion[aria-expanded=true] svg:last-child{animation-name:open-history}
 @keyframes close-history{from{transform:rotate(180deg)}}
 @keyframes open-history{from{transform:rotate(0)}}
-.assignment-history .event{padding:var(--s12) var(--s4);gap:var(--s12);align-items:flex-start}
+.assignment-history .event{
+ position:relative;padding:var(--s12) var(--s4);gap:var(--s12);align-items:flex-start
+}
+.log .assignment-history .event+.event{border-top:0}
+.assignment-history .event:has(+.event)::after{
+ content:"";pointer-events:none;position:absolute;inset-inline-start:var(--s8);
+ top:var(--s32);bottom:calc(-1 * var(--s16));border-inline-start:1px solid var(--line)
+}
 .assignment-history .event::before{
  content:"";flex:none;width:var(--s8);height:var(--s8);
- border-radius:50%;background:var(--blue);margin-top:var(--s8)
+ border-radius:50%;background:var(--rule);margin-top:var(--s8)
 }
+.assignment-history .event:first-child::before{background:var(--report-color,var(--blue))}
 .assignment-history .eventbody{gap:var(--s4)}
-.assignment-history .eventbody strong{font-size:var(--fs14)}
+.assignment-history .eventbody strong{font-size:var(--fs14);font-weight:600}
+.assignment-history .eventbody small{font-variant-numeric:tabular-nums}
 .assignment-history .excerpt{
  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
  overflow:hidden;font-size:var(--fs12)

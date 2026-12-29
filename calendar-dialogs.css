@@ -1,10 +1,10 @@
 .cdlg-modes{display:grid;grid-template-columns:1fr 1fr 1.18fr;gap:var(--s8)}
-.cdlg-modes label{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:var(--s8);cursor:pointer;padding:var(--s12) var(--s4);min-height:var(--h56);border:1px solid var(--line);border-radius:var(--r12);color:#50617d;text-align:center;line-height:1.3;font-size:var(--fs12)}
+.cdlg-modes label{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:var(--s8);cursor:pointer;padding:var(--s12) var(--s4);min-height:var(--h56);border:1px solid var(--line);border-radius:var(--r12);color:var(--muted);text-align:center;line-height:1.3;font-size:var(--fs12)}
 .cdlg-modes input[type=radio]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.cdlg-modes label:hover{background:var(--bg);border-color:#bbc9e6}
+.cdlg-modes label:hover{background:var(--bg);border-color:var(--muted)}
 .cdlg-modes label:has(:checked){background:var(--light);border-color:var(--blue);color:var(--blue);box-shadow:inset 0 0 0 .5px var(--blue)}
-.cdlg-modes label:has(:focus-visible){outline:3px solid #649afe;outline-offset:2px}
-.cdlg-active{display:flex;gap:var(--s8);align-items:center;align-self:end;min-height:var(--h44);color:#244cbb;font-size:var(--fs14);font-weight:700}
+.cdlg-modes label:has(:focus-visible){outline:3px solid var(--blue);outline-offset:2px}
+.cdlg-active{display:flex;gap:var(--s8);align-items:center;align-self:end;min-height:var(--h44);color:var(--blue);font-size:var(--fs14);font-weight:700}
 .cdlg-dates[hidden]{display:none}
 @media(forced-colors:active){
  .cdlg-modes label:has(:checked){outline:2px solid Highlight;outline-offset:-4px}
@@ -21,20 +21,20 @@
 .cdlg-bind,.cdlg-choice{min-width:0;background:var(--bg);padding:var(--s16);border:1px solid var(--line);border-radius:var(--r12);margin:0}
 .cdlg-bind summary{min-height:var(--compact);align-content:center;font-weight:650;cursor:pointer;color:var(--blue)}
 .cdlg-bind .task-picker{margin-top:var(--s12);gap:var(--s8)}
-.cdlg-bind [role=status]{font-size:var(--fs12);font-weight:680;color:#50617d}
+.cdlg-bind [role=status]{font-size:var(--fs12);font-weight:680;color:var(--muted)}
 .cdlg-bind [role=listbox]{max-height:none;overflow:clip}
 .cdlg-bind [role=option]{min-height:var(--h44);padding:var(--s8) var(--s12);gap:var(--s8)}
 .cdlg-bind .picker-text{line-height:1.38}
 .cdlg-bind .picker-text strong{letter-spacing:-.01em}
 .cdlg-bind [role=option] :is(strong,small){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .cdlg-bind .picker-text small{font-size:var(--fs12)}
-.cdlg-bind .cl-icon{display:grid;place-items:center;width:var(--h32);height:var(--h32);flex:none;border-radius:var(--r8);color:#325eea;background:#edf3ff}
-.cdlg-bind .cl-p{color:#865312;background:#fff1d9}
-.cdlg-bind .cl-a{color:#146750;background:#dff6ee}
-.cdlg-bind .cl-date{flex:none;max-width:104px;text-align:right;font-size:var(--fs12);font-weight:700;color:#53647e;font-variant-numeric:tabular-nums}
-.cdlg-bind .cl-date.late{color:#b22340}
+.cdlg-bind .cl-icon{display:grid;place-items:center;width:var(--h32);height:var(--h32);flex:none;border-radius:var(--r8);color:var(--blue);background:var(--light)}
+.cdlg-bind .cl-p{color:var(--warning);background:var(--warning-soft)}
+.cdlg-bind .cl-a{color:var(--success);background:var(--success-soft)}
+.cdlg-bind .cl-date{flex:none;max-width:104px;text-align:right;font-size:var(--fs12);font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.cdlg-bind .cl-date.late{color:var(--danger)}
 .cdlg-bind .cl-date.late span{display:block}
-.cdlg-bind .cl-date.today{color:#204bc4}
+.cdlg-bind .cl-date.today{color:var(--blue)}
 .cdlg-bind .picker-selected .textlink{justify-self:start;font-size:var(--fs12)}
 .cdlg-actions [hidden]{display:none}
 @media(max-width:440px){
@@ -63,5 +63,5 @@
 .cdlg-change b{color:var(--blue)}
 .cdlg-change span:not(:last-child){color:var(--muted);text-decoration:line-through}
 .cdlg-change:hover{background:var(--bg)}
-.cdlg-delete{color:#ad3348}
+.cdlg-delete{color:var(--danger)}
 @media(max-width:600px){.cdlg-dates{grid-template-columns:minmax(0,1fr)}.cdlg-dates input{min-height:var(--h44)}.cdlg-choice .choice{min-height:var(--h44)}}

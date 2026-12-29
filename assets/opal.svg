@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 310" preserveAspectRatio="none">
+  <defs>
+   <linearGradient id="mm-deep" x1=".2" x2=".85" y1="0" y2=".7">
+    <stop stop-color="#fedfbd" offset="0"/><stop stop-color="#f7daca" offset=".24"/><stop stop-color="#feece5" offset=".39"/><stop stop-color="#d7e0ff" offset=".52"/><stop stop-color="#819bf8" offset=".67"/><stop stop-color="#376eda" offset=".79"/><stop stop-color="#a4e5ff" offset=".94"/><stop stop-color="#e3faff" offset="1"/>
+   </linearGradient>
+   <linearGradient id="mm-edge" x1="0" x2=".99" y1=".1" y2=".65">
+    <stop stop-color="#fff" offset=".12"/><stop stop-color="#719bfc" offset=".26"/><stop stop-color="#bcd8ff" offset=".43"/><stop stop-color="#eafcff" offset=".59"/><stop stop-color="#fff9ec" offset=".64"/><stop stop-color="#ffcbab" offset=".69"/><stop stop-color="#d6b0fd" offset=".73"/><stop stop-color="#89adff" offset=".81"/><stop stop-color="#f2ffff" offset="1"/>
+   </linearGradient>
+   <linearGradient id="mm-twist" x1=".3" x2=".8" y1="0" y2=".9">
+    <stop stop-color="#f5faff" offset="0"/><stop stop-color="#b4ceff" offset=".37"/><stop stop-color="#769df4" offset=".58"/><stop stop-color="#858bed" offset=".69"/><stop stop-color="#f4c3e5" offset=".78"/><stop stop-color="#ffd1b6" offset=".84"/><stop stop-color="#fffbf2" offset=".94"/><stop stop-color="#effdff" offset="1"/>
+   </linearGradient>
+   <linearGradient id="mm-foot" x1=".2" x2=".94" y1=".2" y2=".18">
+    <stop stop-color="#e5f2ff" offset=".17"/><stop stop-color="#9dd4ff" offset=".38"/><stop stop-color="#d6e7ff" offset=".55"/><stop stop-color="#fff2df" offset=".67"/><stop stop-color="#ffe6c6" offset=".73"/><stop stop-color="#fff5fc" offset=".9"/><stop stop-color="#dbecff" offset="1"/>
+   </linearGradient>
+   <filter id="mm-blur" x="-30%" y="-40%" width="160%" height="180%"><feGaussianBlur stdDeviation="12"/></filter>
+   <filter id="mm-halo" x="-30%" y="-40%" width="160%" height="180%"><feGaussianBlur stdDeviation="4"/></filter>
+   <linearGradient id="mm-silk" x1=".25" y1=".2" x2=".8" y2=".86"><stop stop-color="#84b9ff"/><stop stop-color="#dfffff" offset=".32"/><stop stop-color="#fff" offset=".49"/><stop stop-color="#add4ff" offset=".6"/><stop stop-color="#6988dc" offset=".68"/><stop stop-color="#bdcbff" offset=".82"/><stop stop-color="#fff" offset=".97"/></linearGradient>
+  </defs>
+  <path fill="url(#mm-deep)" opacity=".9" d="M214 168C430 130 525 153 637 64S840 -176 1097 -102L1060 271L265 300Z"/>
+  <path d="M223 172C560 132 568 164 767 -77" stroke="#fff" stroke-width="14" fill="none" opacity=".8" filter="url(#mm-blur)"/>
+  <path d="M207 179C560 120 544 158 778 -80" stroke="url(#mm-edge)" stroke-width="2" fill="none"/>
+  <path d="M227 163C520 168 532 49 711 -38S926 -19 1000 73C929 21 781 -40 662 87S448 190 227 163Z" fill="url(#mm-silk)" opacity=".85"/>
+  <path d="M230 161C512 169 533 48 711 -38" stroke="#fffcfa" stroke-width="2" fill="none"/>
+  <path d="M416 168C595 150 592 45 743 -16S955 15 1066 140" stroke="#fff" stroke-width="12" fill="none" opacity=".52" filter="url(#mm-halo)"/>
+  <path d="M416 168C595 150 592 45 743 -16S955 15 1066 140" stroke="#fff" stroke-width="1.6" fill="none" opacity=".95"/>
+  <path d="M452 173C629 177 694 -82 861 39S1033 191 1152 100L1102 280H437Z" fill="url(#mm-twist)" opacity=".85"/>
+  <path d="M405 158C599 259 689 -91 877 49S1060 188 1152 100" fill="none" stroke="#fff" stroke-width="2" opacity=".75"/>
+  <path d="M407 163C591 245 703 -69 864 63S1048 190 1152 100" fill="none" stroke="#fff" opacity=".5"/>
+  <path fill="url(#mm-foot)" d="M152 154C400 54 525 141 624 188S884 231 1110 80L1100 340H112Z"/>
+  <path d="M152 154C400 54 525 141 624 188S884 231 1110 80" fill="none" stroke="url(#mm-edge)" stroke-width="18" filter="url(#mm-halo)"/>
+  <path d="M152 154C400 54 525 141 624 188S884 231 1110 80" fill="none" stroke="white" stroke-width="2.2"/>
+  <path d="M585 250C718 202 714 51 877 75S989 178 1155 40L1100 350H389Z" fill="url(#mm-silk)" opacity=".74"/>
+  <path d="M585 250C718 202 714 51 877 75S989 178 1155 40" fill="none" stroke="#fff" stroke-width="5" filter="url(#mm-halo)"/>
+  <path d="M582 250C713 202 714 51 877 75S989 178 1155 40" fill="none" stroke="url(#mm-edge)" stroke-width="2"/>
+  <path d="M600 262C729 205 737 37 907 86S1012 163 1155 40" fill="none" stroke="#fff" stroke-width="1" opacity=".75"/>
+  <path d="M630 280C760 210 820 36 1090 182L1100 350H575Z" fill="url(#mm-foot)" opacity=".85"/>
+  <path d="M630 280C760 210 820 36 1090 182" stroke="white" fill="none" stroke-width="2"/>
+ </svg>

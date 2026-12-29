@@ -37,8 +37,8 @@ export function noteGrid(book){
   const body=query?'Попробуйте другое слово.':book.archive?'Здесь будут заметки, которые вы отправите в архив.':
    'Запишите мысль или составьте список дел. Для ссылки на другую заметку введите <kbd>[[</kbd> и выберите название.'
   const symbol=query?'Search':book.archive?'Archive':'NotebookText'
-  return '<div class="note-empty"><span class="note-symbol glass">'+icon(symbol,'lg')+'</span>'+
-   '<h2>'+label+'</h2><p>'+body+'</p>'+(!query&&!book.archive?btn('noteNew',icon('Pencil','sm')+'Начать писать','primary'):'')+'</div>'
+  return '<div class="note-empty"><span class="note-symbol">'+icon(symbol,'lg')+'</span>'+
+   '<h2>'+label+'</h2><p>'+body+'</p>'+(!query&&!book.archive?btn('noteNew',icon('Pencil','sm')+'Начать писать','outline'):'')+'</div>'
  }
  return filtered.map(n=>{
   const preview=noteExcerpt(n,titles)
@@ -84,7 +84,7 @@ function toolbar(){
 export function editorShell(note,parent){
  return '<div class="note-bar">'+(parent?btn('noteBack',icon('ArrowLeft')+'<span>'+esc(noteTitle(parent))+'</span>','note-back','','Назад к исходной заметке'):
   '<span class="note-type">'+icon('NotebookText')+(note.archived?'Архив':'Заметка')+'</span>')+
-  '<div class="note-actions">'+ib('noteArchive',note.archived?'ArchiveRestore':'Archive',note.archived?'Вернуть из архива':'В архив')+
+  '<div class="note-actions" role="group" aria-label="Действия с заметкой">'+ib('noteArchive',note.archived?'ArchiveRestore':'Archive',note.archived?'Вернуть из архива':'В архив')+
   ib('noteClose','X','Закрыть заметку')+'</div></div>'+
   '<input class="note-title" aria-label="Название заметки" maxlength="240" autocomplete="off" placeholder="Название" value="'+esc(note.title)+'">'+
   toolbar()+'<div class="note-writing"></div>'+

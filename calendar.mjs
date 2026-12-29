@@ -1,5 +1,6 @@
 import {switcher,btn,esc,icon,ib,ordered,today} from './components.mjs'
-import {dueDay,dueTime,pastDue,clockTime} from './lib/schedule.mjs'
+import {dueDay,dueTime,pastDue,clockTime,calendarSky} from './lib/schedule.mjs'
+export {calendarSky}
 import {placementOf,projectOf} from './lib/relations.mjs'
 import {zoned,calendarIntervals,calendarStats} from './lib/calendar-time.mjs'
 import {nextPskguCheck,pskguServerFresh} from './lib/pskgu.mjs'
@@ -35,6 +36,12 @@ const cap=s=>s[0].toUpperCase()+s.slice(1)
 const pretty=(day,year=false)=>cap(format(day,{weekday:'long',day:'numeric',month:'long',...(year?{year:'numeric'}:{})}))
 const short=day=>format(day,{day:'numeric',month:'short',year:'numeric'})
 const selection=(ui,state)=>valid(ui.calendar?.date)?ui.calendar.date:today(state.settings)
+export function calendarHeading(state,ui){
+ const day=selection(ui,state),now=today(state.settings)
+ const date=format(day,{day:'numeric',month:'long',...(day.slice(0,4)===now.slice(0,4)?{}:{year:'numeric'})})
+ const weekday=cap(format(day,{weekday:'long'}))+(day===now?' · Сегодня':'')
+ return {day,date,weekday}
+}
 function period(day,mode){
  const start=mode==='day'?day:mode==='week'?monday(day):first(day)
  const end=mode==='day'?day:mode==='week'?offset(start,6):last(day)
@@ -150,14 +157,24 @@ function agenda(state,cal,start,end){
  return buckets
 }
 
-function homeRow(e){
- return btn(action(e),'<span>'+e.when+'</span><strong>'+shown(e)+'</strong>','cal-home-row '+style(e),target(e),label(e))
+function homeRow(e,grouped=false){
+ const prefix=grouped?icon(e.done?'CircleCheck':'Circle'):'<span>'+e.when+'</span>'
+ return btn(action(e),prefix+'<strong>'+shown(e)+'</strong>','cal-home-row '+style(e),target(e),label(e))
 }
-export function calendarSky(settings,now=Date.now()){
- const hour=Number(clockTime(settings,now).slice(0,2))
- if(hour<6||hour>=22)return 'night'
- if(hour<12)return 'morning'
- return hour<18?'day':'evening'
+// Keep the preview limit and row order. A disputed deadline belongs to
+// the conflict resolver, not to a group of confirmed deadlines.
+function homeAgenda(rows){
+ let html=''
+ for(let i=0;i<rows.length;){
+  const first=rows[i++]
+  if(first.kind!=='task'||first.conflict){html+=homeRow(first);continue}
+  const group=[first]
+  while(rows[i]?.kind==='task'&&!rows[i].conflict&&rows[i].record.due===first.record.due)group.push(rows[i++])
+  if(group.length===1){html+=homeRow(first);continue}
+  html+='<div class="cal-home-group"><h3>'+first.when+'<small>'+group.length+'</small></h3>'+
+   group.map(e=>homeRow(e,true)).join('')+'</div>'
+ }
+ return html
 }
 export function calendarHome(state,ui){
  const cal=ui.calendar||{},day=selection(ui,state),now=today(state.settings),start=monday(day)
@@ -173,11 +190,10 @@ export function calendarHome(state,ui){
  const more=rows.length>3?btn('calOpen','Ещё '+(rows.length-3)+icon('ArrowRight','sm'),'textlink cal-more',day,'Все записи за '+short(day)):''
  const empty=cal.loading?'Загрузка календаря…':cal.error?'Календарь недоступен':'Нет записей'
  return '<section class="tile calendar cal-home" aria-label="Календарь на главной"><div class="cal-sky" data-sky="'+calendarSky(state.settings)+'">'+
-  '<div class="cal-heading"><h2 aria-live="polite">'+esc(pretty(day,day.slice(0,4)!==now.slice(0,4)))+'</h2>'+
-  btn('calOpen',icon('CalendarDays'),'ib glass cal-home-open',day,'Открыть календарь на '+short(day))+'</div>'+
+  '<h2>'+esc(pretty(day,day.slice(0,4)!==now.slice(0,4)))+'</h2>'+
   '<div class="cal-dates glass" role="group" aria-label="Неделя с '+esc(short(start))+'">'+week+'</div></div>'+
   '<div class="cal-home-agenda" aria-live="polite">'+
-  (rows.length?rows.slice(0,3).map(homeRow).join('')+more:'<p>'+empty+'</p>')+'</div></section>'
+  (rows.length?homeAgenda(rows.slice(0,3))+more:'<p>'+empty+'</p>')+'</div></section>'
 }
 
 // Buttons keep native keyboard handling and expose selection independently

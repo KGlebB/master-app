@@ -1,4 +1,5 @@
-import {panel as section,btn,dateTime,esc,icon,title} from './components.mjs'
+import {panel as section,btn,dateTime,esc,icon,title,options} from './components.mjs'
+import {modes,themeMode} from './appearance.mjs'
 import {rentalPanel,rentalTile} from './clore.mjs'
 import {resourcePanel,resourceStatus,resourceTile} from './resources.mjs'
 
@@ -114,7 +115,12 @@ function settings(state,ui){
   (ui.pushError?'<p role="alert" class="late">'+esc(ui.pushError)+'</p>':'')+
   (ui.pushPending?'<p role="status">Ожидаем ответ браузера. Можно продолжить работу с задачами.</p>':
    ui.live&&p.supported?btn('push',p.enabled?'Отключить':'Включить','outline'):''))
- return account+clock+worker+push
+ const appearance=panel('Оформление','Sun',
+  '<label class="appearance-mode">Тема<select id="appearance-mode">'+
+  options(modes,themeMode(ui.theme,state.settings.theme))+'</select></label>'+
+  '<p>В режиме «По времени суток» светлая тема включается в 06:00, тёмная — в 18:00 по часовому поясу приложения.</p>'+
+  '<small>Выбор сохраняется в этом браузере.</small>')
+ return appearance+clock+account+worker+push
 }
 
 const serviceTabs={overview:['Обзор',overview],backups:['Копии',backups],settings:['Настройки',settings]}

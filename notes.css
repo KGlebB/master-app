@@ -5,36 +5,50 @@
 }
 .note-controls{gap:var(--s12);margin-bottom:var(--s24);flex-wrap:wrap}
 .note-tabs{margin-right:auto}
-.note-controls>.ib{color:var(--blue)}
+.note-controls>.ib{color:var(--muted)}
 .note-filter{position:relative;flex:0 1 360px;border-radius:var(--pill)}
 .note-filter svg{position:absolute;left:var(--s16);top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
 .note-filter input{padding-left:var(--h44);border-radius:inherit;font-weight:500;background:none;border-color:transparent}
 .note-filter input::placeholder{color:var(--muted)}
-.note-filter:focus-within{background:var(--surface)}
+.note-filter:focus-within{background:var(--raised)}
+.note-filter input:focus-visible{outline:2px solid var(--blue);outline-offset:0}
 .note-filter:focus-within svg{color:var(--blue)}
 #note-message:not(:empty){display:flex;align-items:center;gap:var(--s12);flex-wrap:wrap;color:var(--muted);margin-bottom:var(--s16)}
 #note-grid{display:grid;gap:var(--s16);grid-template-columns:repeat(auto-fill,minmax(min(100%,20rem),1fr))}
 .note-card{
  display:flex;align-items:stretch;flex-direction:column;justify-content:flex-start;min-height:10rem;min-width:0;
- gap:var(--s8);text-align:start
+ gap:var(--s8);text-align:start;background:var(--porcelain);border-color:transparent
 }
 .note-card strong,.note-excerpt{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
-.note-card strong{-webkit-line-clamp:2;font-weight:700;font-size:var(--fs20);letter-spacing:-.03em;line-height:1.3}
+.note-card strong{-webkit-line-clamp:2;font-weight:680;font-size:var(--fs20);letter-spacing:-.03em;line-height:1.3}
 .note-excerpt{-webkit-line-clamp:3;font-weight:500;color:var(--muted);font-size:var(--fs14);line-height:1.6}
 .note-excerpt:empty{display:none}
 .note-meta{margin-top:auto;padding-top:var(--s16);justify-content:space-between;color:var(--muted);font-weight:550;font-size:var(--fs12);gap:var(--s8);flex-wrap:wrap}
-.note-meta span{gap:var(--s4);color:var(--blue);background:var(--light);border-radius:var(--pill);padding:var(--s4) var(--s8)}
-.note-meta .note-conflict{color:#8e501c;background:#fff6e4}
+.note-meta time{font-variant-numeric:tabular-nums}
+.note-meta span{gap:var(--s4)}
+.note-meta .note-conflict{
+ color:var(--warning);background:var(--warning-soft);
+ border-radius:var(--pill);padding:var(--s4) var(--s8)
+}
 .note-empty{
  grid-column:1/-1;display:flex;align-items:center;flex-direction:column;gap:var(--s12);
  text-align:center;min-height:50dvh;justify-content:center;padding:var(--s24) var(--s16);
- background:radial-gradient(ellipse closest-side at 50% 38%,color-mix(in srgb,var(--blue) 6%,transparent),transparent)
+ background:radial-gradient(ellipse closest-side at 50% 38%,color-mix(in srgb,var(--blue) 8%,transparent),transparent)
 }
-.note-symbol{display:grid;place-items:center;color:var(--blue);width:var(--h56);height:var(--h56);border-radius:var(--r20);margin-bottom:var(--s4)}
+.note-symbol{
+ position:relative;isolation:isolate;display:grid;place-items:center;color:var(--blue);
+ width:var(--h56);height:var(--h56);border-radius:var(--r20);margin-bottom:var(--s8)
+}
+.note-symbol::before,.note-symbol::after{
+ content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none
+}
+.note-symbol::before{background:var(--frost);transform:translateX(calc(-1 * var(--s8))) rotate(-12deg);box-shadow:var(--shadow)}
+.note-symbol::after{background:var(--crystal);box-shadow:var(--crystal-shadow)}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){.note-symbol::before{display:none}}
 .note-empty h2{font-size:var(--fs24)}
 .note-empty p{max-width:25rem;text-wrap:balance}
 .note-empty kbd{display:inline-block;font:650 var(--fs14)/1.45 monospace;padding-inline:var(--s4);background:var(--surface);border-radius:var(--r8);color:var(--ink);box-shadow:0 1px 0 var(--line)}
-.note-empty .primary{margin-top:var(--s12)}
+.note-empty .outline{margin-top:var(--s12);border-radius:var(--pill);color:var(--blue)}
 @media(hover:hover){
  .note-card:hover{border-color:color-mix(in srgb,var(--blue) 20%,transparent);box-shadow:var(--elevation)}
  .note-tools .ib:hover{background:var(--light);color:var(--blue)}
@@ -69,7 +83,7 @@
 #note-dialog{
  --side:var(--s24);--note-height:100dvh;--note-top:0px;
  width:min(56rem,94vw);padding:0;overflow:hidden;color:var(--ink);
- background:linear-gradient(160deg,color-mix(in srgb,var(--blue) 6%,white),white 32%);
+ background:radial-gradient(ellipse 100% 32% at 90% 0,color-mix(in srgb,var(--blue) 7%,transparent),transparent),var(--raised)
 }
 #note-dialog[open]{display:flex;flex-direction:column;max-height:var(--note-height);height:min(84dvh,52rem)}
 .note-loading{margin:auto;display:flex;align-items:center;gap:var(--s16);flex-wrap:wrap;padding:var(--s16)}
@@ -82,7 +96,7 @@
 .note-back span{min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 .note-bar button:disabled{opacity:.4;cursor:default}
 #note-dialog .note-title{
- padding:var(--s4) 0;min-height:var(--h44);font:750 var(--fs24)/1.3 var(--ui-font);
+ padding:var(--s4) 0;min-height:var(--h44);font:700 var(--fs24)/1.3 var(--ui-font);
  letter-spacing:-.035em;color:var(--ink);background:transparent;border:none;
  margin:0 var(--side) var(--s12);width:calc(100% - 2 * var(--side));border-radius:0;flex:none;box-shadow:none
 }
@@ -90,11 +104,14 @@
 #note-dialog .note-title:focus{box-shadow:inset 0 -2px var(--blue);outline:none}
 .note-tools{
  align-self:center;max-width:calc(100% - 2 * var(--side));padding:var(--s4);gap:var(--s4);border-radius:var(--pill);
- overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;flex:none;scroll-padding-inline:var(--s12)
+ overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:var(--muted) transparent;
+ flex:none;scroll-padding-inline:var(--s12)
 }
 .note-tools .ib{position:relative;border-radius:var(--pill);color:var(--ink)}
 .note-tools .ib:focus-visible{outline-offset:-2px;background:var(--light);color:var(--blue)}
-.note-tools .ib:enabled:active,.note-actions .ib:enabled:active,.note-controls>.ib:enabled:active{background:var(--blue);color:white}
+.note-tools .ib:enabled:active,.note-actions .ib:enabled:active,.note-controls>.ib:enabled:active{
+ background:var(--crystal);color:var(--blue);box-shadow:var(--crystal-shadow)
+}
 .note-tools :is([data-format=h1],[data-format=bold],[data-format=check],[data-format=quote],[data-format=undo]){margin-left:var(--s12)}
 .note-tools :is([data-format=h1],[data-format=bold],[data-format=check],[data-format=quote],[data-format=undo])::before{
  content:"";position:absolute;left:calc(-1 * var(--s8));height:var(--i16);border-left:1px solid var(--line)
@@ -102,7 +119,7 @@
 .note-writing{flex:1;min-height:0;margin:var(--s16) calc(var(--side) - var(--s8)) 0}
 .note-bottom{border-top:1px solid var(--line)}
 #note-save{gap:var(--s8);font-weight:550;font-size:var(--fs12);color:var(--muted);min-width:0;overflow-wrap:anywhere;flex:1}
-#note-save.late{color:#ac3e2c}
+#note-save.late,#note-message .late{color:var(--danger)}
 #note-save>span{min-width:0;max-height:min(24dvh,7rem);overflow:auto}
 #note-save .textlink{flex:none;min-height:var(--h44)}
 .note-target small{display:block;font-size:var(--fs12);margin-top:var(--s4)}

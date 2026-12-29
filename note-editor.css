@@ -4,14 +4,21 @@
   max-width:100%;
   font:500 var(--fs16)/1.7 var(--ui-font);
   color:var(--ink);
+  --note-rule:color-mix(in srgb,var(--blue) 64%,var(--raised));
 }
 .note-md.cm-editor.cm-focused { outline:none }
-.note-md .cm-scroller { font:inherit;overflow:auto;overscroll-behavior:contain;scroll-padding-block:var(--s16) }
+.note-md .cm-scroller {
+  font:inherit;overflow:auto;overscroll-behavior:contain;scroll-padding-block:var(--s16);
+  scrollbar-color:var(--muted) transparent;scrollbar-width:thin
+}
 .note-md .cm-content { padding:var(--s8) 0 var(--s32);caret-color:var(--blue);overflow-wrap:anywhere }
 .note-md .cm-placeholder { color:var(--muted) }
 .note-md .cm-line { padding:0 var(--s8);border-radius:var(--r8) }
-.note-md .cm-content ::selection { background:color-mix(in srgb,var(--blue) 18%,transparent) }
-.note-md.cm-focused .md-active { background:linear-gradient(90deg,color-mix(in srgb,var(--blue) 6%,transparent),transparent);box-shadow:inset 2px 0 #9ab2ff }
+.note-md .cm-content ::selection { background:color-mix(in srgb,var(--blue) 22%,transparent);color:var(--ink) }
+.note-md.cm-focused .md-active {
+  background:linear-gradient(90deg,color-mix(in srgb,var(--blue) 7%,transparent),transparent);
+  box-shadow:inset 2px 0 var(--note-rule)
+}
 .note-md .md-h1,.note-md .md-h2,.note-md .md-h3 { font-weight:800;letter-spacing:-.03em;line-height:1.5;padding-block:var(--s8) var(--s4) }
 .note-md .md-h1 { font-size:var(--fs24) }
 .note-md .md-h2 { font-size:var(--fs20) }
@@ -20,7 +27,7 @@
 .note-md .md-em { font-style:italic }
 .note-md .md-strike,.note-md .md-done { text-decoration:line-through }
 .note-md .md-done { color:var(--muted) }
-.note-md .md-quote { border-radius:0;box-shadow:inset 3px 0 #9ab2ff;padding-left:var(--s16);color:var(--muted) }
+.note-md .md-quote { border-radius:0;box-shadow:inset 3px 0 var(--note-rule);padding-left:var(--s16);color:var(--muted) }
 .note-md .md-number { color:var(--blue);font-weight:750 }
 .note-md .md-inline,.note-md .md-block { font-family:Consolas,monospace;background:var(--bg);color:var(--ink) }
 .note-md .md-inline { padding:0 var(--s4);border-radius:var(--r8);font-size:var(--fs14) }
@@ -35,21 +42,21 @@
   font-weight:650;
   text-decoration:underline;
   text-underline-offset:3px;
-  text-decoration-color:#a5bbfe;
+  text-decoration-color:var(--note-rule);
   overflow-wrap:anywhere;
   white-space:normal;
 }
 .note-md .md-unbound { text-decoration-style:dashed;text-decoration-color:currentColor }
 .note-md .md-arrow,.note-md .md-source-link + .md-external { padding:0 var(--s4);text-decoration:none }
 .note-md :is(.md-wiki,.md-external):is(:hover,:focus-visible) { background:var(--light);border-radius:var(--r8) }
-.note-md :is(.md-wiki,.md-external):active { color:white;background:var(--blue);text-decoration-color:currentColor }
+.note-md :is(.md-wiki,.md-external):active { color:var(--ink);background:var(--crystal);text-decoration-color:currentColor }
 .note-md input.md-check { margin:0 var(--s4);vertical-align:middle }
 .note-md .cm-tooltip.cm-tooltip-autocomplete {
   border-radius:var(--r12);
   box-shadow:var(--elevation);
   border:1px solid var(--line);
   padding:var(--s4);
-  background:var(--surface);
+  background:var(--raised);
   max-width:min(340px,85vw);
   color:var(--ink);
 }
@@ -62,7 +69,10 @@
   padding:var(--s8) var(--s12);
   overflow-wrap:anywhere;
 }
-.note-md .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background:var(--light);color:var(--blue) }
+.note-md .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected=true] {
+  background:var(--crystal);box-shadow:var(--crystal-shadow);color:var(--blue)
+}
+.note-md .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected=true] .cm-completionLabel{font-weight:750}
 .note-md .cm-tooltip .cm-completionDetail { margin:0;font-size:var(--fs12);font-weight:500;font-style:normal;color:var(--muted) }
 @media(any-pointer:coarse) {
   .note-md .cm-tooltip.cm-tooltip-autocomplete > ul > li { min-height:var(--h44) }

@@ -53,7 +53,9 @@ function summary(u){
  '<button type="button" data-f="tab" data-id="accounts"><span>На картах и наличными '+icon('ChevronRight','sm')+'</span><strong>'+money(amount)+'</strong></button>'+
  (known?'<small>Оценка · '+known+' из '+total+' · остатки на '+dates+'</small>':'<small>Для расчёта нужен остаток по счёту.</small>')+
  b('balance',known?'Уточнить остаток':'Указать остаток','','textlink f-light','Pencil')+'</div>'
- const quick='<div class="f-quick">'+pick()+tools(b('quick','Расход','expense','outline','ArrowUpRight')+b('quick','Доход','income','outline','ArrowDownLeft')+b('quick','Перевод','transfer','outline','RefreshCw'))+'</div>'
+ const quick='<div class="f-quick">'+pick()+'<div class="f-actions glass" role="group" aria-label="Новая операция">'+
+  b('quick','Расход','expense','outline','ArrowUpRight')+b('quick','Доход','income','outline','ArrowDownLeft')+
+  b('quick','Перевод','transfer','outline','RefreshCw')+'</div></div>'
  const sorted=[...d.breakdown].sort((a,b)=>b.amount-a.amount),max=Math.max(1,...sorted.map(x=>x.amount))
  const month=new Intl.DateTimeFormat('ru',{month:'long',year:'numeric',timeZone:'Europe/Moscow'}).format(new Date())
  const label=u.customDates?(u.filter.from||u.filter.to?[u.filter.from&&day(u.filter.from),u.filter.to&&day(u.filter.to)].filter(Boolean).join(' — '):'За всё время'):month[0].toUpperCase()+month.slice(1)
@@ -61,7 +63,7 @@ function summary(u){
  const open=all.accounts.filter(a=>!a.closed&&!a.archived)
  const capital=stat('Оценка капитала',all.estimate,'С остатком · '+open.filter(a=>a.estimated!=null).length+' из '+open.length+' счетов','tab','accounts','f-capital')
  const totals=panel(label,'<div class="f-budget">'+stat('Доходы',recorded?d.income:null,'','detail','income','green')+stat('Расходы',recorded?d.expense:null,'','detail','expense')+'</div>'+
- (sorted.length?'<div class="f-bars">'+sorted.slice(0,6).map((item,index)=>'<button type="button" data-f="breakdown" data-id="'+index+'"><span>'+e(item.category)+' · '+kinds[item.kind]+'</span><b>'+money(item.amount)+'</b><i class="'+item.kind+'" style="--share:'+100*item.amount/max+'%"></i></button>').join('')+'</div>':'')+
+ (sorted.length?'<div class="f-bars" role="group" aria-label="Суммы по категориям">'+sorted.slice(0,6).map((item,index)=>'<button type="button" data-f="breakdown" data-id="'+index+'"><span>'+e(item.category)+' · '+kinds[item.kind]+'</span><b>'+money(item.amount)+'</b><i aria-hidden="true" class="'+item.kind+'" style="--share:'+100*item.amount/max+'%"></i></button>').join('')+'</div>':'')+
  (sorted.length>6?more('Все категории',sorted.map((item,i)=>b('breakdown',item.category+' · '+kinds[item.kind]+' · '+money(item.amount),String(i),'textlink')).join('')):'')+
  (reviews(u)?b('tab','На проверке · '+reviews(u),'review','f-review','CircleHelp'):'')+
  '<details class="f-period"><summary>'+icon('CalendarDays')+'Выбрать период'+icon('ChevronDown','sm')+'</summary>'+

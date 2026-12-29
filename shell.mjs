@@ -1,6 +1,6 @@
 import {configurePins,dock} from './navigation.mjs'
 
-import {springStep,animateSpring,trackChoices,accentTravel,tintAtArrival} from './motion.mjs'
+import {springStep,animateSpring,trackChoices,accentTravel,trackDialogs} from './motion.mjs'
 export {springStep}
 
 export function appShell(root,ui,notify){
@@ -77,7 +77,7 @@ export function appShell(root,ui,notify){
   strip.scrollLeft+=event.deltaY
   if(strip.scrollLeft!==before)event.preventDefault()
  },{passive:false})
- window.addEventListener('resize',reveal)
+ window.addEventListener('resize',()=>{reveal();light()})
  const toggle=(open=!document.body.classList.contains('menu'),restore=true)=>{
   const aside=inRoot('#sections'),button=inRoot('.dock [data-act=menu]')
   if(!aside||!button)return
@@ -152,8 +152,7 @@ export function appShell(root,ui,notify){
    const stretch=1+.6*r*(1-r)
    return {opacity:coverage(r),translate:dx*r+'px '+dy*r+'px',scale:narrow.matches?stretch+' 1':'1 '+stretch}
   })
-  const glyph=marker.parentElement.querySelector('.glyph')
-  if(glyph)tintAtArrival(glyph,coverage)
+
  }
  function render(markup,changing,keepFinance){
   const current=inRoot('.page-head')
@@ -195,6 +194,12 @@ export function appShell(root,ui,notify){
   }
   const bell=current.querySelector('.bell'),next=head.querySelector('.bell')
   if(bell.innerHTML!==next.innerHTML)bell.innerHTML=next.innerHTML
+  const date=current.querySelector('.cal-home-open'),incomingDate=head.querySelector('.cal-home-open')
+  if(date&&incomingDate&&date.outerHTML!==incomingDate.outerHTML){
+   date.innerHTML=incomingDate.innerHTML
+   for(const attribute of ['data-value','title','aria-label'])date.setAttribute(attribute,incomingDate.getAttribute(attribute))
+   animateSpring(date,r=>({opacity:1-.3*r,translate:'0 '+4*r+'px'}),280)
+  }
   const main=inRoot('main')
   main.querySelector(':scope > .warning')?.remove()
   const warning=incoming.querySelector('main > .warning')
@@ -228,33 +233,17 @@ export function appShell(root,ui,notify){
  for(const name of ['pointerover','focusin'])root.addEventListener(name,label)
  for(const name of ['pointerout','focusout','pointerdown'])root.addEventListener(name,hideHint)
  root.addEventListener('scroll',hideHint,true)
- // Animate the native dialog in the top layer without replacing its focus trap.
- let origin,pressedAt=0
- document.addEventListener('click',e=>{
-  pressedAt=performance.now()
-  origin=e.target.closest('button')?.getBoundingClientRect()
- },true)
- const entrances=new MutationObserver(records=>{
-  for(const {target:dialog} of records){
-   if(!dialog.open||reduce.matches)continue
-   if(performance.now()-pressedAt>600)origin=null
-   for(const a of dialog.getAnimations())if(a.id==='shell-motion')a.cancel()
-   const r=dialog.getBoundingClientRect()
-   const dx=origin?origin.x+origin.width/2-r.x-r.width/2:0
-   const dy=origin?origin.y+origin.height/2-r.y-r.height/2:16
-   const search=dialog.querySelector('#found')
-   // Open a search field from its toolbar control. Keep the panel's
-   // editable content at its final width during the reveal.
-   animateSpring(dialog,t=>({
-    opacity:Math.min(1,2.4*(1-t)),
-    transform:'translate('+dx*(search ? .6:.24)*t+'px,'+dy*(search ? .6:.24)*t+'px) scale('+(1-(search ? .24:.12)*t)+')',
-    ...(search?{clipPath:'inset('+r.height*.32*t+'px '+r.width*.28*t+'px round var(--r20))'}:{})
-   }),360)
-   origin=null
-  }
- })
- for(const dialog of document.querySelectorAll('dialog'))entrances.observe(dialog,{attributes:true,attributeFilter:['open']})
+ trackDialogs(root,reduce)
+ const sky=document.querySelector('.atmosphere')
+ function light(){
+  const pick=inRoot('.cal-dates [aria-pressed=true]')
+  const index=pick?[...pick.parentElement.children].indexOf(pick):3
+  const box=pick?.getBoundingClientRect()
+  sky.style.setProperty('--sun',box?(box.left+box.width/2)+'px':'60%')
+  sky.style.setProperty('--shift',(index-3)*1.3+'%')
+ }
  function anchor(){
+  light()
   const pane=inRoot('.cal-scroll')
   if(pane)scrollPoints.set(pane,pane.scrollTop)
  }

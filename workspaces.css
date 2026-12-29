@@ -3,7 +3,7 @@
   min-width:0;overflow-wrap:anywhere
 }
 .planner,.plan-content{display:grid;grid-template-columns:minmax(0,1fr)}
-.planner{gap:var(--s12)}
+.planner{container:planner / inline-size;gap:var(--s12)}
 .plan-controls,.plan-tools,.agent-bar,.agent-heading,.agent-stats,.agent-roster{
   display:flex;align-items:center;gap:var(--s12);flex-wrap:wrap
 }
@@ -12,10 +12,13 @@
 .plan-controls .filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);flex:1 1 24em;max-width:34em}
 .plan-controls .filters select,.agent-bar .filters select{
   font-size:var(--fs14);min-width:0;max-width:100%;width:100%;height:var(--h44);
-  padding-block:0;text-overflow:ellipsis;border-radius:var(--r12);border-color:var(--line);
-  background-color:var(--glass);transition:background-color .14s,border-color .14s
+  padding-block:0;text-overflow:ellipsis;border-radius:var(--pill);border-color:var(--line);
+  background:var(--frost);transition:box-shadow .14s,border-color .14s
 }
-.plan-controls select:hover,.agent-bar select:hover{border-color:var(--blue);background-color:var(--surface)}
+.plan-controls .filters select:hover,.agent-bar .filters select:hover{
+  background:var(--raised);border-color:var(--blue);box-shadow:var(--shadow)
+}
+.plan-controls option,.agent-bar option{background:var(--raised);color:var(--ink)}
 .agent-bar .filters{margin-inline-start:auto}
 .agent-bar .filters .badge{margin:0}
 .plan-tools{gap:var(--s4);padding-block-end:var(--s4)}
@@ -23,8 +26,8 @@
   min-height:var(--compact);gap:var(--s8);padding-inline:var(--s12);
   border-radius:var(--pill);font-size:var(--fs14);color:var(--muted)
 }
-.plan-tools .textlink:first-child{color:var(--blue)}
-.plan-tools .textlink:hover{color:var(--blue);background:var(--surface)}
+.plan-tools .textlink:first-child{color:var(--ink)}
+.plan-tools .textlink:hover{color:var(--blue);background:var(--crystal)}
 @media(min-width:1290px){
   .planner{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--s16)}
   .plan-content{grid-column:1/-1}
@@ -54,7 +57,7 @@
 
 /* One reading surface. Dates mark the left edge of each group on wide screens. */
 .plan-content{
-  container-type:inline-size;background:var(--surface);border-radius:var(--r20);
+  container-type:inline-size;background:var(--porcelain);border-radius:var(--r20);
   padding-inline:var(--pad);box-shadow:var(--shadow)
 }
 .plan-content>.panel,.log.panel{
@@ -73,12 +76,12 @@
   justify-content:flex-start;text-align:start;min-height:var(--h44);
   overflow-wrap:anywhere;border-radius:var(--r8)
 }
-.day-toggle{font-size:inherit;letter-spacing:-.025em;font-weight:750;width:100%}
-.day-toggle .badge{margin:0;color:var(--muted);background:transparent;font-weight:600;min-width:0;padding:0}
-.day-group[data-tone="overdue"] .day-toggle{color:#af2d3f}
+.day-toggle{font-size:inherit;letter-spacing:-.025em;font-weight:680;width:100%}
+.day-toggle .badge{margin:0;color:var(--muted);background:transparent;font-weight:500;min-width:0;padding:0;font-variant-numeric:tabular-nums}
+.day-group[data-tone="overdue"] .day-toggle{color:var(--danger)}
 .day-group[data-tone="today"] .day-toggle{color:var(--blue)}
 .day-toggle svg,.folder-label svg:first-child{color:var(--muted)}
-.day-toggle:hover,.folder-label:hover{color:var(--blue);background:var(--bg)}
+.day-toggle:hover,.folder-label:hover{color:var(--blue);background:var(--light)}
 @container (min-width:860px){
   .day-group{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,4fr);column-gap:var(--s24);align-items:start}
   .day-group h2{grid-area:1/1;align-self:start;padding-top:var(--s8)}
@@ -96,6 +99,7 @@
   min-width:0;min-height:var(--compact);justify-content:center;gap:var(--s4);text-align:start
 }
 .itemname strong,.itemname small,.itemname small span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.plan-content .itemname strong{font-weight:600;letter-spacing:-.02em}
 .itemname small{font-size:var(--fs12);gap:var(--s4) var(--s12);font-weight:500}
 .itemname small span{gap:var(--s4)}
 :is(.task,.assignment-head) .check{
@@ -108,7 +112,7 @@
 .deadline{
   min-width:0;padding:var(--s4) var(--s12);gap:var(--s8);font-size:var(--fs12);
   border-radius:var(--r12);font-weight:650;font-variant-numeric:tabular-nums;
-  background:var(--light);color:#335081;letter-spacing:-.01em
+  background:var(--light);color:var(--ink);letter-spacing:-.01em
 }
 button.deadline{
   min-height:var(--compact);max-width:45%;white-space:normal;
@@ -116,32 +120,32 @@ button.deadline{
 }
 button.deadline::after,.flag::after{content:none}
 .deadline.undated,.deadline.finished{background:var(--bg);color:var(--muted)}
-.deadline.now{background:#fff0df;color:#924d0c}
-.deadline.soon{background:var(--light);color:#2453ae}
-.deadline.overdue{background:#ffebeb;color:#a9283b}
+.deadline.now{background:var(--light);color:var(--blue)}
+.deadline.soon{background:var(--light);color:var(--ink)}
+.deadline.overdue{background:var(--danger-soft);color:var(--danger)}
 button.deadline:not(.overdue){background:transparent;color:var(--muted)}
 button.deadline.now{color:var(--blue)}
 button.deadline:hover{background:var(--light);color:var(--blue)}
-button.deadline.overdue:hover{background:#ffdede;color:#9b1e2d}
-.milestone{color:#6444b7}
+button.deadline.overdue:hover{background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--danger)}
+.milestone{color:var(--violet)}
 .milestone .diamond{color:inherit;border-radius:var(--r8)}
-.milestone.achieved,.achieved .diamond{color:#11735a}
-.milestone .itemname small{color:#69548a}
+.milestone.achieved,.achieved .diamond{color:var(--success)}
+.milestone .itemname small{color:var(--muted)}
 .milestone-group,.milestone-heading,.milestone-caption span,.task-reference span,.branch-body{min-width:0}
 .milestone-heading .milestone{flex:1}
-.milestone-fold.ib,.milestone-caption{color:#6444b7}
-.milestone-fold.ib:hover,.milestone .diamond:hover{background:#f4f0ff}
+.milestone-fold.ib,.milestone-caption{color:var(--violet)}
+.milestone-fold.ib:hover,.milestone .diamond:hover{background:var(--violet-soft)}
 .milestone-caption,.task-reference{font-size:var(--fs14);width:100%;padding-block:var(--s8)}
 .task-reference{color:var(--muted)}
 .milestone-tasks{
-  border-left:2px solid #dfd7fc;margin:0 0 var(--s8) var(--s16);
+  border-inline-start:1px solid color-mix(in srgb,var(--violet) 38%,transparent);margin:0 0 var(--s8) var(--s16);
   padding-inline-start:var(--s16)
 }
 .unassigned-tasks h3,.quiet,.branch .stage{
   font-size:var(--fs12);font-weight:600;letter-spacing:0;color:var(--muted);padding-block:var(--s8)
 }
 .folder-label{flex:1;font-size:var(--fs16);gap:var(--s8)}
-.folder-label svg,.tree-line>.ib{color:var(--blue)}
+.folder-label svg,.tree-line>.ib{color:var(--muted)}
 .folder-label strong{min-width:0;letter-spacing:-.025em;font-weight:700}
 .folder-label small{font-size:var(--fs12);font-variant-numeric:tabular-nums;flex:none}
 .project-tree{padding-block:var(--s8)}
@@ -162,7 +166,10 @@ button.deadline.overdue:hover{background:#ffdede;color:#9b1e2d}
 .relation span{min-width:0;overflow-wrap:anywhere}
 .sublist{border:1px solid var(--line)}
 .sublist .notice{font-size:var(--fs14);justify-content:flex-start}
-.advisory{font-size:var(--fs14);padding:var(--s12);border-radius:var(--r12);background:#fff1dc;color:#833d05}
+.advisory{
+  font-size:var(--fs14);padding:var(--s12);border-radius:var(--r12);
+  background:var(--warning-soft);color:var(--warning)
+}
 .busy .confirmation button{opacity:1;cursor:pointer}
 .confirmation{max-width:28rem}
 .confirmation p{color:var(--ink)}
@@ -172,51 +179,55 @@ button.deadline.overdue:hover{background:#ffdede;color:#9b1e2d}
 .agent-heading{gap:var(--s16)}
 .agent-heading h2,.agent-stats span{display:flex;align-items:center;gap:var(--s8)}
 .agent-heading h2{font-size:var(--fs20);letter-spacing:-.025em}
-.agent-heading h2 svg,.agent-roster .current{color:var(--blue)}
+.agent-heading h2 svg{color:var(--muted)}
+.agent-roster .current{color:var(--blue)}
 .agent-stats{gap:var(--s8) var(--s16);font-size:var(--fs14);color:var(--muted)}
 .agent-stats b{font-variant-numeric:tabular-nums;color:var(--ink);font-size:var(--fs16)}
 .agent-heading .textlink{margin-inline-start:auto;min-height:var(--compact);font-weight:600;color:var(--muted)}
 .agent-heading .textlink:hover{color:var(--blue)}
 .log .exchange,.agent-journal{
-  background:var(--surface);border-radius:var(--r20);box-shadow:var(--shadow);
+  background:var(--porcelain);border-radius:var(--r20);box-shadow:var(--shadow);
   padding:var(--s12) var(--pad)
 }
 .log .exchange{margin:0 0 var(--s16)}
 .log .proposal button{min-height:var(--compact)}
 .log>.notice{margin-bottom:var(--s12)}
-.log .agent-bar .outline{color:var(--blue)}
+.log .agent-bar .outline{background:var(--frost);border-color:var(--line);border-radius:var(--pill)}
+.log .agent-bar .outline:hover{background:var(--crystal)}
 .assignments{
   display:grid;gap:var(--gap);
   grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr))
 }
 .assignment{
   display:flex;flex-direction:column;gap:var(--s12);padding:var(--s16) var(--pad) var(--s8);
-  min-width:0;overflow-wrap:anywhere;background:var(--surface);
+  min-width:0;overflow-wrap:anywhere;background:var(--porcelain);
   box-shadow:var(--shadow);border-radius:var(--r20);container-type:inline-size;
-  --report-color:#6553c6
+  --report-color:var(--violet)
 }
-.assignment.completed{--report-color:#147f66}
+.assignment.completed{--report-color:var(--success)}
 .assignment-head{gap:var(--s8)}
 .assignment-head .itemname strong{font-size:var(--fs16);line-height:1.4}
 .assignment-head .tag{
-  display:inline-flex;background:var(--bg);padding:var(--s4) var(--s8);
-  font-size:var(--fs12);font-weight:650;border-radius:var(--pill)
+  display:inline-flex;align-items:center;gap:var(--s8);color:var(--muted);
+  font-size:var(--fs12);font-weight:600
 }
-.tag.s-doing{background:var(--light);color:#244fab}
-.tag.s-waiting{background:#ffefdf;color:#864c0b}
-.tag.s-done{background:#e2f7ee;color:#117154}
+.assignment-head .tag::before{
+  content:"";width:var(--s8);height:var(--s8);border-radius:50%;background:currentColor
+}
+.assignment-head .tag.s-doing{color:var(--blue)}
+.assignment-head .tag.s-waiting{color:var(--warning)}
+.assignment-head .tag.s-done{color:var(--success)}
 .assignment-body{display:grid;grid-template-columns:minmax(0,1fr);align-content:space-between;flex:1;gap:var(--s12)}
 .last-report p{color:var(--ink);font-size:var(--fs14);line-height:1.55;margin-bottom:var(--s4)}
 .assignment-body small,.assignment-foot small,.report-detail small{font-size:var(--fs12)}
 .report{
-  gap:var(--s16);padding:var(--s12) var(--s16);border-radius:var(--r12);
-  background:color-mix(in srgb,var(--report-color,var(--blue)) 6%,var(--surface));
+  gap:var(--s16);padding-block:var(--s12);border-block:1px solid var(--line);
   width:100%;color:var(--ink);font-variant-numeric:tabular-nums
 }
 .meter{display:grid;flex:none;width:var(--h56);height:var(--h56);position:relative;place-items:center}
 .meter svg{width:100%;height:100%;position:absolute;transform:rotate(-90deg)}
 .meter b{font-size:var(--fs14);letter-spacing:-.04em;font-weight:750}
-.meter circle{stroke:var(--line);fill:none;stroke-width:6}
+.meter circle{stroke:var(--line);fill:none;stroke-width:5}
 .meter circle+circle{stroke:var(--report-color,var(--blue));stroke-linecap:round}
 .numbers{gap:var(--s16);flex:1;justify-content:space-around}
 .numbers>span{display:grid;gap:var(--s4);min-width:0}
@@ -241,7 +252,7 @@ button.deadline.overdue:hover{background:#ffdede;color:#9b1e2d}
   .assignment-foot .deadline{max-width:calc(100% - var(--compact) - var(--s16))}
 }
 @container(max-width:360px){
-  .assignment .report{gap:var(--s8);padding:var(--s12)}
+  .assignment .report{gap:var(--s8)}
   .assignment .numbers{gap:var(--s8)}
   .assignment-foot{gap:var(--s4)}
   .assignment-foot small span{display:block}
@@ -259,8 +270,9 @@ button.deadline.overdue:hover{background:#ffdede;color:#9b1e2d}
 .service-tabs+.grid.service{margin-top:0}
 .grid.service{align-items:stretch;gap:var(--gap)}
 .service .panel{display:flex;flex-direction:column;align-items:stretch;gap:var(--s12)}
+.service .panel,.rental-page .panel{border:0}
 .service[aria-labelledby=service-overview]{
-  gap:0;background:var(--surface);border-radius:var(--r20);box-shadow:var(--shadow)
+  gap:0;background:var(--porcelain);border-radius:var(--r20);box-shadow:var(--shadow)
 }
 .service[aria-labelledby=service-overview] .panel{
   background:transparent;padding:var(--pad);box-shadow:none;border:0;border-radius:0
@@ -282,7 +294,7 @@ button.deadline.overdue:hover{background:#ffdede;color:#9b1e2d}
   }
 }
 .service .panel .title,.service .panel p,.service .panel .actions{margin:0}
-.service .title svg,.rental-page .title svg{color:var(--blue)}
+.service .title svg,.rental-page .title svg{color:var(--muted)}
 .service .panel .actions,.service .panel>button:not(.backupline,.more){margin-top:auto;align-self:flex-start}
 .service .panel .actions{gap:var(--s8);padding-top:var(--s8)}
 .service .panel .kv{padding:var(--s8) 0;gap:var(--s12);font-size:var(--fs14)}
@@ -291,7 +303,9 @@ button.deadline.overdue:hover{background:#ffdede;color:#9b1e2d}
   padding:var(--s8);min-height:var(--h44);color:var(--ink);
   border-radius:var(--r8);justify-content:flex-start
 }
-.service .backupline svg{color:var(--blue)}
+.service .backupline svg{color:var(--muted)}
+.service .backupline:hover{background:var(--light);color:var(--blue)}
+.service .backupline:hover svg{color:inherit}
 .service .backupline svg:last-child{margin-left:auto}
 .service .textlink,.service .more,.plan-empty .textlink,.agent-journal .more{min-height:var(--compact)}
 .service .backup-controls{gap:var(--s12)}
@@ -299,12 +313,14 @@ button.deadline.overdue:hover{background:#ffdede;color:#9b1e2d}
   gap:var(--s12);margin:var(--s16) 0
 }
 .rental-page .rental-metrics .rental-amount{padding:var(--s16);border-radius:var(--r12);gap:var(--s8)}
-.rental-page .rental-metrics .rental-amount:not(.urgent){background:var(--bg);color:var(--muted)}
+.rental-page .rental-metrics .rental-amount:not(.urgent){background:var(--frost);color:var(--muted)}
 .rental-page .rental-metrics b{font-size:var(--fs24);letter-spacing:-.035em}
+.rental-panel .rental-alert{flex-wrap:nowrap;align-items:flex-start}
+.rental-panel .rental-alert svg{margin-top:var(--s4)}
 .rental-panel dl{font-variant-numeric:tabular-nums}
 .rental-page .load-panel .load-card{
   padding:var(--s16);border-radius:var(--r12);gap:var(--s8);
-  background:color-mix(in srgb,var(--resource) 5%,var(--surface))
+  background:var(--frost)
 }
 .rental-page .load-card .load-meter,.rental-page .load-details{margin:0}
 .load-card .load-trend{margin:var(--s8) 0 0}
@@ -322,7 +338,7 @@ button.deadline.overdue:hover{background:#ffdede;color:#9b1e2d}
 .rental-empty-state .title h2{flex-direction:column;gap:var(--s12)}
 .rental-empty-state .title svg{
   box-sizing:content-box;width:var(--i24);height:var(--i24);padding:var(--s16);
-  background:var(--light);border-radius:50%
+  background:var(--crystal);border-radius:50%;box-shadow:var(--crystal-shadow)
 }
 .rental-empty-state .panel .primary{max-width:100%;white-space:normal;min-height:var(--h44);height:auto}
 
@@ -350,9 +366,9 @@ button.deadline.overdue:hover{background:#ffdede;color:#9b1e2d}
   .task button.deadline{
     grid-area:2/2;max-width:100%;justify-self:start;font-size:var(--fs12);padding-inline:0;gap:var(--s4)
   }
-  .task button.deadline.overdue{background:transparent;color:#a9283b}
+  .task button.deadline.overdue{background:transparent;color:var(--danger)}
   .task button.deadline:hover{background:var(--light)}
-  .task button.deadline.overdue:hover{background:#ffebeb}
+  .task button.deadline.overdue:hover{background:var(--danger-soft)}
   .task.milestone button.deadline{grid-column-end:-1}
   .task .flag{grid-area:2/3;justify-self:end}
   .agent-stats{order:1;flex-basis:100%;justify-content:space-between}
@@ -376,7 +392,6 @@ button.deadline.overdue:hover{background:#ffdede;color:#9b1e2d}
   }
   .folder-label small{grid-column:3}
   .milestone-heading{gap:0}
-  .plan-tools .textlink{padding-inline:var(--s4);font-size:var(--fs12);min-width:var(--h44)}
   .plan-controls .filters{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
   .plan-controls .switcher>button{padding-inline:var(--s8)}
   .agent-stats{font-size:var(--fs12);column-gap:var(--s8)}
@@ -387,8 +402,17 @@ button.deadline.overdue:hover{background:#ffdede;color:#9b1e2d}
   .service .panel .kv{font-size:var(--fs12)}
   .rental-page .rental-metrics b{font-size:var(--fs16)}
 }
-@media(max-width:360px){
+/* Keep the four creation commands together when text is enlarged. */
+@container planner (max-width:24rem){
+  .plan-tools .textlink{padding-inline:var(--s4);font-size:var(--fs12);min-width:var(--h44)}
+}
+@container planner (max-width:20rem){
   .plan-tools .textlink:not(:first-child) svg{display:none}
+}
+@container planner (max-width:16rem){
+  .plan-tools .textlink:first-child svg{display:none}
+}
+@media(max-width:360px){
   .area>.branch-head .folder-label svg:nth-child(2){display:none}
   .area>.branch-head .folder-label strong,.area>.branch-head .folder-label small{grid-column:2/-1}
 }

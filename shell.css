@@ -1,10 +1,106 @@
 .splash img{width:var(--h44);height:var(--h44)}
 /* Geometry shared by the page header, pinned calendar rows and the dock. */
-body{
- background:radial-gradient(ellipse 65% 58% at 4% -10%,#d2e8ffc2,transparent),
-   radial-gradient(ellipse 60% 56% at 100% -10%,#e5e2ff96,transparent),
-   radial-gradient(ellipse 60% 70% at 0% 106%,#e1f1f8bb,transparent),var(--bg);
- background-attachment:fixed; -webkit-font-smoothing:antialiased
+body{background:var(--bg);-webkit-font-smoothing:antialiased;isolation:isolate}
+/* A single light field behind the shell. Only the specular reflection moves
+   with the selected day. Foreground surfaces never need an animated filter. */
+@property --sky{syntax:"<color>";inherits:true;initial-value:#90c3ff}
+@property --rim{syntax:"<color>";inherits:true;initial-value:#9ae6f0}
+@property --section{syntax:"<color>";inherits:true;initial-value:#98bfff}
+.atmosphere{
+ position:fixed;inset:0 0 auto;z-index:-1;pointer-events:none;overflow:hidden;
+ height:calc(var(--safe-top) + var(--h56) * 3);
+ --sky:#90c3ff;--rim:#9ae6f0;--section:#98bfff;--sun:60%;
+ mask-image:linear-gradient(#000 24%,transparent 100%);
+ background:linear-gradient(114deg,color-mix(in srgb,var(--section) 12%,var(--bg)),var(--bg) 34%,transparent);
+ transition:opacity var(--spring),--sky 1.2s ease-in-out,--rim 1.2s ease-in-out,--section var(--spring)
+}
+[data-phase=morning] .atmosphere{--sky:#efb7a4;--rim:#ffdfa4}
+[data-phase=evening] .atmosphere{--sky:#ad8fea;--rim:#ffae87}
+[data-phase=night] .atmosphere{--sky:#587cd0;--rim:#a39dfa}
+body:has([data-page=calendar]) .atmosphere{--section:#589ee0}
+body:has([data-page=plan]) .atmosphere{--section:#7e8deb}
+body:has([data-page=notes]) .atmosphere{--section:#e5b976}
+body:has([data-page=finance]) .atmosphere{--section:#67c9bb}
+body:has([data-page=log]) .atmosphere{--section:#ac88eb}
+body:has([data-page=service]) .atmosphere{--section:#7197c9}
+body:has([data-page=rental]) .atmosphere{--section:#7dc8e1}
+.atmosphere::before,.refraction,.horizon{content:"";position:absolute;inset:0}
+.atmosphere::before{
+ background:linear-gradient(112deg,var(--section),transparent 55%),radial-gradient(ellipse at 65% 60%,var(--rim),var(--sky));
+ opacity:.24
+}
+.refraction{background:url(./assets/opal.svg) center / 100% 100% no-repeat;
+ inset-inline:-12% -8%;opacity:.55;mask-image:linear-gradient(100deg,transparent 25%,#000 70%);
+ transform:translateX(var(--shift,0));transition:transform .6s ease-out
+}
+.horizon{inset:50% auto auto var(--sun);width:48%;height:70%;
+ border-radius:50%;background:radial-gradient(ellipse,#fffcefca,transparent 22%),
+ radial-gradient(ellipse,var(--rim),transparent 67%);opacity:.7;
+ transform:translate(-50%,-30%);transition:left var(--spring),opacity var(--spring)
+}
+.horizon::before{
+ content:"";position:absolute;inset:25% 5% 20%;border-top:1px solid var(--sheen);
+ box-shadow:0 -4px 16px color-mix(in srgb,var(--rim) 55%,transparent);
+ border-radius:50%;mask-image:radial-gradient(ellipse 60% 90% at 50% 0%,#000,transparent)
+}
+body:has(#app[data-page=home]) .atmosphere,body:has(.welcome) .atmosphere{
+ height:calc(var(--safe-top) + var(--h56) * 4 + var(--s32));
+ mask-image:linear-gradient(#000 48%,transparent 95%)
+}
+body:has(:is([data-page=home],.welcome)) .refraction{opacity:.97}
+body:has(#app.scrolled) .atmosphere{opacity:.25}
+[data-theme=dark] .atmosphere::before{opacity:.14}
+[data-theme=dark] .refraction{filter:brightness(.57) saturate(1.45)}
+[data-theme=dark] .horizon{opacity:.4}
+.welcome{background:none}
+.welcome .vista{opacity:.72;mask-image:linear-gradient(transparent,#000 78%)}
+[data-theme=dark] .vista{filter:brightness(.38) saturate(1.4)}
+.welcome section.glass{background:var(--glass-fill)}
+.appearance-mode{display:grid;gap:var(--s8)}
+.appearance-mode select{background:var(--raised);font-size:var(--fs16);color:var(--ink)}
+.appearance-mode~small{display:block}
+.page-head .primary[data-act=financeRefresh],.page-head .primary[data-act=refresh]{
+ background:var(--crystal);box-shadow:var(--crystal-shadow);color:var(--blue)
+}
+.page-head h1.day-title{overflow:visible;line-height:1.2}
+.day-title .cal-home-open{
+ display:flex;flex-direction:column;gap:var(--s4);align-items:flex-start;justify-content:center;
+ min-height:var(--h44);border-radius:var(--r12);max-width:100%;font-weight:650;letter-spacing:-.05em
+}
+.cal-home-open span{font-size:var(--fs14);color:var(--muted);font-weight:550;letter-spacing:0}
+.cal-home-open strong{display:flex;align-items:center;gap:var(--s8);font-weight:inherit}
+.cal-home-open .glyph{color:var(--muted)}
+#app[data-page=home] .head-actions kbd{display:none}
+.page-head .day-title button{gap:var(--s4)}
+.page-head h1.day-title span{opacity:calc(1 - var(--fold));max-height:calc(var(--i20) * (1 - var(--fold)));overflow:hidden}
+/* Masked low and high blur layers make the seam gradual when content scrolls. */
+@media(prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference){
+ .page-head::after{
+  content:"";position:absolute;inset:50% calc(-1 * var(--s12)) calc(-1 * var(--s16));z-index:-1;
+  opacity:0;pointer-events:none;backdrop-filter:blur(5px);
+  mask-image:linear-gradient(transparent,#000 36%,transparent);transition:opacity .18s
+ }
+ #app.scrolled .page-head::after{opacity:1}
+ #app>main::after{backdrop-filter:blur(5px);mask-image:linear-gradient(transparent,#000 66%)}
+}
+@media(prefers-reduced-motion:no-preference){
+ #app article{transition:scale var(--spring)}
+ body:has(dialog[open]) #app article{scale:.983}
+ dialog[open]::backdrop{animation:modal-depth .24s ease-out}
+ dialog[open] .create-menu .notice{animation:option-arrive var(--spring) backwards}
+ .create-menu .notice:nth-child(n+2){animation-delay:35ms}
+ .create-menu .notice:nth-child(n+4){animation-delay:65ms}
+ .create-menu .notice:nth-child(n+6){animation-delay:95ms}
+}
+@keyframes modal-depth{from{opacity:0}}
+@keyframes option-arrive{from{opacity:.25;translate:0 var(--s8)}}
+@media(width>760px){
+ #app[data-page=home]{--full-h:calc(var(--safe-top) + var(--h56) * 2)}
+}
+@media(max-width:760px){
+ .cal-home-open span{font-size:var(--fs12)}
+ .atmosphere{height:calc(var(--safe-top) + var(--h56) * 2 + var(--s32))}
+ .atmosphere .refraction{inset-inline:-38% -18%}
 }
 #app{--fold:0;--full-h:calc(var(--safe-top) + var(--h44) + var(--s24) * 2);
  --header-h:calc(var(--full-h) - var(--s24) * var(--fold))}
@@ -22,13 +118,13 @@ html{scroll-padding-top:calc(var(--header-h) + var(--s8));scroll-padding-bottom:
 }
 .page-head::before{
  content:"";position:absolute;inset:0 calc(-1 * var(--s16));z-index:-1;opacity:0;transition:opacity .18s;
- background:linear-gradient(to bottom,#f3f6fbfb,#f3f6fbea 75%,#f3f6fba8);
+ background:linear-gradient(to bottom,var(--bg),color-mix(in srgb,var(--bg) 84%,transparent) 75%,transparent);
  backdrop-filter:blur(18px) saturate(150%);mask-image:linear-gradient(#000 80%,transparent)
 }
 #app.scrolled .page-head::before{opacity:1}
 .page-head h1{
  min-width:0;letter-spacing:-.045em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
- font-size:var(--fs32);font-weight:760;transform-origin:left center;transform:scale(calc(1 - .25 * var(--fold)));pointer-events:auto
+ font-size:var(--fs32);font-weight:690;transform-origin:left center;transform:scale(calc(1 - .25 * var(--fold)));pointer-events:auto
 }
 .head-actions,.page-head button{display:flex;align-items:center;gap:var(--s8);pointer-events:auto}
 .head-actions{flex:none;gap:var(--s4);padding:var(--s4);border-radius:var(--pill)}
@@ -40,21 +136,21 @@ html{scroll-padding-top:calc(var(--header-h) + var(--s8));scroll-padding-bottom:
 .head-actions button{height:var(--h44);min-width:var(--h44);border-radius:var(--pill);white-space:nowrap;overflow:hidden}
 .head-actions .search,.head-actions .primary{gap:0;padding-inline:calc(var(--s12) + var(--s4) * (1 - var(--fold)))}
 .head-actions .search{color:var(--ink);justify-content:flex-start}
-.head-actions .search:hover,.head-actions .bell:hover{background:#fff;color:var(--blue)}
+.head-actions .search:hover,.head-actions .bell:hover{background:var(--raised);color:var(--blue)}
 .head-actions .search span,.head-actions .primary span,.head-actions kbd{
  max-width:calc(10em * (1 - var(--fold)));margin-left:calc(var(--s8) * (1 - var(--fold)));overflow:hidden;
  opacity:calc(1 - var(--fold) * 1.4)
 }
 .head-actions kbd{font:600 var(--fs12)/1.4 var(--ui-font);color:var(--muted);margin-left:calc(var(--s16) * (1 - var(--fold)))}
 .head-actions .bell{position:relative;color:var(--ink)}
-.bell i{position:absolute;right:var(--s12);top:var(--s12);width:var(--s8);height:var(--s8);background:#e14b58;border-radius:50%;box-shadow:0 0 0 1px white}
+.bell i{position:absolute;right:var(--s12);top:var(--s12);width:var(--s8);height:var(--s8);background:#e14b58;border-radius:50%;box-shadow:0 0 0 1px var(--surface)}
 #sections,.dock{position:fixed;z-index:30;border-radius:var(--pill);display:flex;padding:var(--s8);gap:var(--s8)}
 #sections .brand{display:none;min-height:var(--h44);gap:var(--s12)}
 #sections .brand img{width:var(--h32);height:var(--h32)}
 #sections nav,#sections footer{display:flex;flex-direction:column;gap:var(--s4)}
 /* Center the eight destinations independently of the account controls.
    In landscape the middle row can scroll without moving the page. */
-@media(width>480px){
+@media(width>760px){
  #sections{
   inset-inline-start:var(--rail-x);top:calc(var(--safe-top) + var(--s16));bottom:calc(var(--safe-bottom) + var(--s16));
   display:grid;grid-template-rows:minmax(0,1fr) minmax(0,auto) minmax(min-content,1fr);
@@ -69,14 +165,14 @@ html{scroll-padding-top:calc(var(--header-h) + var(--s8));scroll-padding-bottom:
  #sections footer{grid-row:3;align-self:end}
 }
 #sections :is(nav,footer) button,.dock button{
- color:#415777;flex:none;width:var(--h44);height:var(--h44);border-radius:var(--pill);padding:0;gap:var(--s12);
+ color:var(--muted);flex:none;width:var(--h44);height:var(--h44);border-radius:var(--pill);padding:0;gap:var(--s12);
  font-size:var(--fs14);font-weight:650
 }
 #sections :is(nav,footer) button:hover,.dock button:hover{background:var(--light);color:var(--blue)}
-#sections nav button.current,.dock button.current{color:white;position:relative;isolation:isolate;background:transparent}
+#sections nav button.current,.dock button.current{color:var(--blue);position:relative;isolation:isolate;background:transparent}
 .nav-selection{
  position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none;
- background:var(--accent-fill);box-shadow:var(--accent-shadow)
+ background:var(--crystal);box-shadow:var(--crystal-shadow)
 }
 #sections nav button.current:hover .nav-selection{filter:brightness(.96)}
 :is(.head-actions,.dock,#sections,.segments) button,.ib,.primary,.outline,.signin .textlink{
@@ -110,7 +206,7 @@ html{scroll-padding-top:calc(var(--header-h) + var(--s8));scroll-padding-bottom:
  .head-actions .search,.head-actions .primary{padding-inline:var(--s12)}
  .page-head h1{font-size:var(--fs20)}
 }
-@media(max-width:480px){
+@media(max-width:760px){
  #app>main:not(.recovery){padding-left:max(var(--s12),env(safe-area-inset-left))}
  #sections{display:none}
  .rail-hint{display:none}
@@ -122,7 +218,7 @@ html{scroll-padding-top:calc(var(--header-h) + var(--s8));scroll-padding-bottom:
  .pin-strip button{scroll-snap-align:start}
  .pin-strip.overflow{mask-image:linear-gradient(to right,transparent,#000 var(--start,0px),#000 calc(100% - var(--end,0px)),transparent)}
  .pin-strip.overflow+button{box-shadow:-1px 0 0 var(--line)}
- .dock:has(.pin-strip.overflow)::after{content:"";position:absolute;bottom:var(--s4);left:calc(12% + 36% * var(--progress));height:2px;width:24%;border-radius:var(--pill);pointer-events:none;background:#1c4ec580}
+ .dock:has(.pin-strip.overflow)::after{content:"";position:absolute;bottom:var(--s4);left:calc(12% + 36% * var(--progress));height:2px;width:24%;border-radius:var(--pill);pointer-events:none;background:var(--blue)}
  .menu{overflow:hidden}
  .menu .dock{visibility:hidden}
  #app>main:after{
@@ -157,14 +253,34 @@ html{scroll-padding-top:calc(var(--header-h) + var(--s8));scroll-padding-bottom:
  }
  .head-actions .search,.head-actions .primary{padding-inline:var(--s12);justify-content:center}
  .head-actions .search{flex:1}
- .head-actions .primary{flex:1.5}
+ .head-actions .primary{flex:1.75}
  .head-actions .primary span,.head-actions .search span{text-overflow:ellipsis}
 }
 @media(max-width:360px){
  .page-head h1{font-size:var(--fs20);transform:none}
  .head-actions .search,.head-actions .primary{font-size:var(--fs12);padding-inline:var(--s8)}
 }
-@media(max-height:500px) and (max-width:480px){
+@media(max-width:480px){
+ #app[data-page=home]{--full-h:calc(var(--safe-top) + var(--h56) + var(--s32));
+  --header-h:calc(var(--full-h) - var(--s16)*var(--fold))}
+ #app[data-page=home] .page-head{padding-top:var(--safe-top);align-items:center}
+ #app[data-page=home] .head-actions{position:static;width:auto;gap:0}
+ #app[data-page=home] .head-actions button{padding:0;flex:none}
+ #app[data-page=home] .head-actions span{display:none}
+ .page-head h1.day-title{width:auto;min-width:0;white-space:normal;font-size:var(--fs24)}
+ .day-title strong{overflow-wrap:anywhere}
+ .day-title .cal-home-open{letter-spacing:-.045em}
+ body:has(#app[data-page=home]) .atmosphere{height:calc(var(--safe-top) + var(--h56) * 3 + var(--s32))}
+}
+@media(max-width:390px){
+ .head-actions .search span{display:none}
+ .head-actions .search{flex:none}
+ .head-actions .primary{flex:1}
+ .page-head h1.day-title{font-size:var(--fs20)}
+ .day-title .glyph{display:none}
+ .day-title .cal-home-open span{white-space:nowrap;max-width:100%;text-overflow:ellipsis}
+}
+@media(max-height:500px) and (max-width:760px){
  #sections nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  #sections nav button span{overflow-wrap:anywhere;font-size:var(--fs12)}
 }
@@ -223,11 +339,12 @@ main.recovery header{margin-bottom:var(--s24)}
  main.recovery h1{font-size:var(--fs24)}
 }
 @media (prefers-reduced-motion:reduce){
- #app *,#app *::before,#app *::after,dialog *,dialog,dialog::backdrop{scroll-behavior:auto!important;animation:none!important;transition:none!important}
+ .atmosphere,.atmosphere *,.atmosphere::before,#app *,#app *::before,#app *::after,dialog *,dialog,dialog::backdrop{scroll-behavior:auto!important;animation:none!important;transition:none!important}
 }
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
  .glass,.page-head::before,.menu #sections{background:var(--surface);backdrop-filter:none}
  .menu .overlay{backdrop-filter:none;background:#17294580}
+ .welcome section.glass{background:var(--surface)}
 }
 @media(forced-colors:active){
  #sections button.current,.dock button.current,.segments button.selected{outline:2px solid Highlight;outline-offset:-2px}

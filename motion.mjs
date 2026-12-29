@@ -11,18 +11,50 @@ export function animateSpring(node,frame,duration=360){
  return node.animate(response.map(frame),{duration,id:'shell-motion'})
 }
 
+// Native dialogs keep their final layout, focus trap and input state.
+// Reveal only the rectangle initially occupied by the opening control.
+export function trackDialogs(root,reduce){
+ let source,pressedAt
+ document.addEventListener('click',e=>{
+  pressedAt=performance.now()
+  const button=e.target.closest('button')
+  source=button?.getBoundingClientRect()
+ },true)
+ const openings=new MutationObserver(records=>{
+  for(const dialog of new Set(records.map(r=>r.target))){
+   if(!dialog.open||reduce.matches)continue
+   const inner=records.every(r=>r.target!==dialog||r.type==='childList')
+   if(inner&&!dialog.querySelector(':scope > form'))continue
+   const from=performance.now()-pressedAt<600?source:null
+   source=null
+   for(const a of dialog.getAnimations())if(a.id==='shell-motion')a.cancel()
+   const box=dialog.getBoundingClientRect()
+   if(!inner){
+    const page=root.querySelector('article')
+    if(page)page.style.transformOrigin='50% '+(innerHeight/2-page.getBoundingClientRect().top)+'px'
+   }
+   const dx=from?from.left+from.width/2-box.left-box.width/2:0
+   const dy=from?from.top+from.height/2-box.top-box.height/2:12
+   const cropX=from?Math.max(0,box.width-from.width)/2:0
+   const cropY=from?Math.max(0,box.height-from.height)/2:0
+   animateSpring(dialog,t=>({
+    opacity:Math.min(1,(1-t)*3),
+    transform:'translate('+dx*t+'px,'+dy*t+'px)',
+    clipPath:'inset('+cropY*t+'px '+cropX*t+'px round var(--r20))'
+   }),from?420:280)
+  }
+ })
+ for(const dialog of document.querySelectorAll('dialog')){
+  openings.observe(dialog,{attributes:true,attributeFilter:['open'],childList:dialog.id==='modal'})
+ }
+}
+
 const groups='.segments,.cal-dates'
 const selected=group=>group.querySelector(':scope > button:is(.selected,[aria-pressed=true],[aria-selected=true])')
-// Keep the moving fill light until it reaches the new label. Otherwise
-// dark labels along the path can disappear beneath a saturated accent.
+// Fade the longest moves while they pass under unrelated controls.
 export function accentTravel(distance,width){
  const ratio=distance/Math.max(1,width)
  return r=>Math.min(1,.22+Math.max(0,.34-r*ratio)*3)
-}
-
-export function tintAtArrival(label,coverage){
- const frames=response.map(r=>({color:coverage(r)>.7?'white':'var(--ink)'}))
- label.animate(frames,{duration:360,id:'shell-motion'})
 }
 
 const halfway=(box,axis)=>axis==='x'?box.left+box.width/2:box.top+box.height/2
@@ -45,7 +77,6 @@ function glideChoice(group,from){
  lens.className='moving-lens'
  lens.setAttribute('aria-hidden','true')
  const material=getComputedStyle(next)
- const accent=material.color==='rgb(255, 255, 255)'
  const coverage=accentTravel(Math.hypot(dx,dy),Math.min(to.width,to.height))
  Object.assign(lens.style,{left:next.offsetLeft+'px',top:next.offsetTop+'px',
   width:next.offsetWidth+'px',height:next.offsetHeight+'px',borderRadius:material.borderRadius,
@@ -56,7 +87,7 @@ function glideChoice(group,from){
   const swell=r*(1-r)*.45
   const sx=1+(from.width/to.width-1)*r+(dy?0:swell)
   const sy=1+(from.height/to.height-1)*r+(dy?swell:0)
-  return {opacity:accent?coverage(r):1,transform:'translate('+dx*r+'px,'+dy*r+'px) scale('+sx+','+sy+')'}
+  return {opacity:.65+.35*coverage(r),transform:'translate('+dx*r+'px,'+dy*r+'px) scale('+sx+','+sy+')'}
  })
  const done=()=>{
   lens.remove()
@@ -64,7 +95,6 @@ function glideChoice(group,from){
  }
  if(!motion){done();return}
  motion.onfinish=motion.oncancel=done
- if(accent)tintAtArrival(next,coverage)
 }
 
 // The shell replaces the article synchronously. Animate just the disclosure that

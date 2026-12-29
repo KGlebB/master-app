@@ -8,7 +8,7 @@ import {planning,taskRow,workList} from './planning.mjs'
 import {rentalStatus} from './clore.mjs'
 import {rentalPage,servicePage,serviceIssues,staleReport,statusCards} from './service.mjs'
 import {noteTile,notesPage} from './notes.mjs'
-import {calendarHome,calendarPage} from './calendar.mjs'
+import {calendarHome,calendarPage,calendarHeading} from './calendar.mjs'
 import {homeTiles,selectionPage,proposalRow} from './home.mjs'
 import {plural,tileTitle} from './components.mjs'
 import {esc,icon,btn,ib,link,statuses,assignmentStatuses,agents,sections,dateTime,empty,open,ordered,isAttention,dateInZone,today,dueText,tabs,title,badge} from './components.mjs'
@@ -132,7 +132,7 @@ export function dashboard(state,ui){
  const action=({home:['create','Создать'],calendar:['calNew','Добавить дело'],plan:['create','Создать'],notes:['noteNew','Новая заметка'],finance:['financeRefresh','Обновить'],log:['addEvent','Добавить запись']})[page]||['refresh','Обновить']
  const content=ui.homeSelection?selectionPage(state,ui):
   ({home,calendar:calendarPage,plan:planning,notes:notesPage,finance:()=>'<div id="finance"></div>',log:logPage,service:servicePage,rental:rentalPage})[page](state,ui,alerts)
- return navigation(ui)+'<main>'+pageHeader(ui,action,alerts)+
+ return navigation(ui)+'<main>'+pageHeader(ui,action,alerts,page==='home'?calendarHeading(state,ui):null)+
  (ui.failed?'<div class="warning">'+esc(ui.failed)+btn('refresh','Повторить','textlink')+(ui.live?btn('connect','Войти заново','textlink'):'')+'</div>':'')+
  '<article>'+content+'</article></main>'
 }

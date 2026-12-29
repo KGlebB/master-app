@@ -1,6 +1,6 @@
 /* Active tabs and input fields use the same components as other workspaces. */
 #finance{
- --credit:#087356;--debit:#ac3942;--attention:#865013;
+ --credit:var(--success);--debit:var(--danger);--attention:var(--warning);
  display:grid;gap:var(--gap);grid-template-columns:minmax(0,1fr);min-width:0;
  container:finance / inline-size;overflow-wrap:anywhere;font-variant-numeric:tabular-nums
 }
@@ -23,36 +23,42 @@
 #finance .f-tabs button{padding-inline:var(--s4);white-space:normal;justify-content:center;text-align:center;line-height:1.25;height:auto;min-height:var(--h44)}
 #finance .f-grid,#finance .f-home,#finance .f-daily,#finance .f-budget{grid-template-columns:repeat(2,minmax(0,1fr))}
 #finance .f-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
-#finance .f-home{align-items:start;gap:var(--gap)}
+#finance .f-home{align-items:start;gap:0;padding:var(--pad) 0}
+#finance .f-home .f-box{
+ background:none;border:0;border-radius:0;box-shadow:none;padding-block:0
+}
+#finance .f-home .f-box+.f-box{border-inline-start:1px solid var(--line)}
 #finance .f-home .f-box:has(.f-empty){align-self:stretch;grid-template-rows:auto 1fr}
 #finance .f-home .f-heading{min-height:var(--compact)}
 #finance .f-daily{
  align-items:center;gap:var(--s24);padding:var(--pad);border-radius:var(--r20);color:var(--ink);
- background:radial-gradient(ellipse at 90% 100%,#dcf7fa99,transparent 56%),
-  radial-gradient(ellipse at 10% 0,#d9eaff,transparent 76%),linear-gradient(125deg,#eef6ff,#e7ecff);
- box-shadow:inset 0 1px 0 #fff9
+ background:var(--porcelain);box-shadow:var(--shadow)
 }
 #finance .f-hero{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s8)}
-#finance .f-hero button:first-child{display:grid;justify-self:start;gap:var(--s8);grid-template-columns:minmax(0,1fr);max-width:100%}
+#finance .f-hero button:first-child{display:grid;justify-self:start;justify-items:start;gap:var(--s8);grid-template-columns:minmax(0,1fr);max-width:100%}
 #finance .f-hero span{display:flex;align-items:center;gap:var(--s4);font-weight:650;color:var(--muted)}
 #finance .f-hero small{font-size:var(--fs14)}
-#finance .f-hero strong{font-weight:750;font-size:var(--fs32);letter-spacing:-.04em;line-height:1.25}
+#finance .f-hero strong{font-weight:700;font-size:var(--fs32);letter-spacing:-.04em;line-height:1.25}
 #finance .f-hero .f-light{justify-self:start;min-height:var(--compact)}
 #finance .f-quick{align-self:stretch;align-content:center;gap:var(--s12);width:min(100%,24rem);justify-self:end}
 #finance .f-upload{align-self:end;gap:var(--s8)}
-#finance .f-quick .f-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s8)}
-#finance .f-quick .outline{gap:var(--s4);padding-inline:var(--s4);border-color:transparent;box-shadow:var(--glass-shadow)}
-#finance .f-quick .outline svg{color:var(--blue)}
+#finance .f-quick .f-actions{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s4);padding:var(--s4);border-radius:var(--pill)
+}
+#finance .f-quick .outline{gap:var(--s4);padding-inline:var(--s4);border:0;background:none;box-shadow:none;border-radius:var(--pill)}
+#finance .f-quick .outline svg{color:var(--muted)}
+#finance .f-quick .outline:is(:focus-visible,:active){background:var(--crystal);color:var(--blue)}
+#finance .f-quick .outline:is(:hover,:focus-visible,:active) svg{color:currentColor}
 #finance .f-stat{
  display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--s8);
- min-height:var(--h44);padding:var(--pad);color:var(--ink);background:var(--surface);
+ min-height:var(--h44);padding:var(--pad);color:var(--ink);background:var(--porcelain);
  border-radius:var(--r20);box-shadow:var(--shadow)
 }
 #finance .f-stat span{display:flex;justify-content:space-between;align-items:center;gap:var(--s4);color:var(--muted)}
 #finance .f-stat strong{font-size:var(--fs24);letter-spacing:-.035em;font-weight:750;line-height:1.25}
 #finance .f-stat small{font-weight:550}
 #finance .f-stat .f-unknown{color:var(--muted);font-weight:550}
-#finance .featured{background:linear-gradient(125deg,#dcecff,#edf3ff)}
+#finance .featured{background:var(--frost)}
 #finance .f-budget{gap:var(--s8)}
 #finance .f-budget .f-stat{box-shadow:none;padding:0;gap:var(--s4);border-radius:0;background:none}
 #finance .f-budget .f-stat span{font-weight:550;justify-content:start}
@@ -64,9 +70,12 @@
 #finance .f-capital small{width:100%}
 #finance .f-bars{gap:var(--s8)}
 #finance .f-bars button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s8);min-height:var(--h44);font-size:var(--fs14);align-content:center}
-#finance .f-bars i{height:var(--s4);border-radius:var(--pill);grid-column:1/-1;background:var(--bg)}
-#finance .f-bars i::before{content:"";display:block;width:var(--share);height:100%;border-radius:inherit;background:var(--blue)}
-#finance .f-bars i.income::before{background:var(--credit)}
+#finance .f-bars i{--bar:var(--blue);height:var(--s4);border-radius:var(--pill);grid-column:1/-1;background:var(--line)}
+#finance .f-bars i.income{--bar:var(--credit)}
+#finance .f-bars i::before{
+ content:"";display:block;width:var(--share);height:100%;border-radius:inherit;
+ background:linear-gradient(90deg,color-mix(in srgb,var(--bar) 72%,var(--surface)),var(--bar))
+}
 #finance .f-empty{display:grid;justify-items:center;align-content:center;text-align:center;gap:var(--s8);padding:var(--s24) var(--s16)}
 #finance .f-empty .glass{color:var(--blue);display:grid;place-items:center;width:var(--h56);height:var(--h56);border-radius:var(--r20);margin-bottom:var(--s8)}
 #finance .f-empty p{max-width:21rem;text-wrap:balance}
@@ -75,18 +84,19 @@
 #finance .f-ledger .f-line{padding-block:var(--s12)}
 #finance .f-line+.f-line{border-top:1px solid var(--line)}
 #finance .f-line small{display:block;font-size:var(--fs12);font-weight:500;margin-top:var(--s4)}
-#finance .f-amount{margin-left:auto;text-align:right;flex:none;font-weight:750;max-width:45%;line-height:1.4}
+#finance .f-amount{margin-left:auto;text-align:right;flex:none;font-weight:680;max-width:45%;line-height:1.4}
 #finance .f-line span:first-of-type{flex:1}
 #finance .f-icon{
  display:grid;place-items:center;flex-shrink:0;width:var(--h44);height:var(--h44);border-radius:var(--pill);
- background:var(--light);color:var(--blue)
+ background:var(--light);color:var(--muted)
 }
 #finance .green{color:var(--credit)}
 #finance .red{color:var(--debit)}
 #finance .amber{color:var(--attention)}
 #finance .f-icon:is(.green,.red,.amber){background:color-mix(in srgb,currentColor 9%,var(--surface))}
 #finance .f-account{
- display:flex;flex-direction:column;gap:var(--s12);padding:var(--s16);border:1px solid var(--line);border-radius:var(--r12)
+ display:flex;flex-direction:column;gap:var(--s12);padding:var(--s16);
+ background:color-mix(in srgb,var(--ink) 4%,var(--surface));border-radius:var(--r12)
 }
 #finance .f-account .f-actions:last-child{margin-top:auto}
 #finance .f-hint{font-size:var(--fs14);line-height:1.55}
@@ -96,10 +106,19 @@
 }
 #finance label{display:grid;gap:var(--s8);font-weight:650;font-size:var(--fs14)}
 #finance label.f-check{display:flex;flex-wrap:nowrap;gap:var(--s12);align-items:center;cursor:pointer;min-height:var(--h44)}
-#finance :is(input:not([type=checkbox]),select){width:100%;min-height:var(--h44)}
+#finance :is(input:not([type=checkbox]),select){
+ width:100%;min-height:var(--h44);background:var(--raised);color:var(--ink);
+ border-radius:var(--r12);font-variant-numeric:tabular-nums
+}
+#finance :is(input,select):focus-visible{outline:2px solid var(--blue);outline-offset:0}
+#finance input::file-selector-button{
+ background:var(--light);color:var(--blue);border:0;border-radius:var(--pill);
+ margin-right:var(--s8);padding:var(--s8) var(--s12);font:inherit
+}
 #finance :is(input,select,button,summary,.f-alert){scroll-margin-block:var(--header-h) var(--dock-h)}
 #finance details{padding:var(--s8) var(--s16);border-radius:var(--r12);background:var(--bg)}
-#finance>details{background:var(--surface)}
+#finance>details{background:var(--porcelain)}
+#finance .f-account details{background:var(--surface)}
 #finance summary{cursor:pointer;font-weight:650;color:var(--ink);padding-block:var(--s12);min-height:var(--h44)}
 #finance details[open]>summary{margin-bottom:var(--s8)}
 #finance details[open]{padding-bottom:var(--s16)}
@@ -112,19 +131,23 @@
 #finance .f-period summary::-webkit-details-marker{display:none}
 #finance .f-period[open] summary svg:last-child{rotate:180deg}
 #finance .f-period[open]{padding-bottom:0}
-#finance :is(.f-warning,.f-alert,.f-notice,.f-review){padding:var(--s12) var(--s16);border-radius:var(--r12);background:#ffefed;color:#963b36}
+#finance :is(.f-warning,.f-alert,.f-notice,.f-review){
+ padding:var(--s12) var(--s16);border-radius:var(--r12);
+ color:var(--debit);background:var(--danger-soft)
+}
 #finance .f-alert button{min-height:var(--h44);text-decoration:underline}
-#finance :is(.f-warning,.f-review){background:#fff6e4;color:var(--attention)}
+#finance :is(.f-warning,.f-review){color:var(--attention);background:var(--warning-soft)}
 #finance .f-warning p{color:inherit}
-#finance .f-notice{background:#e5f7ee;color:var(--credit)}
+#finance .f-notice{color:var(--credit);background:var(--success-soft)}
 #finance .f-review{gap:var(--s8);min-height:var(--h44)}
 #finance .f-result{gap:var(--s8);border-top:1px solid var(--line);padding-top:var(--s16)}
 #finance .f-result .outline{justify-self:start}
-#finance .f-scroll,#finance pre{max-height:min(22rem,55dvh);overflow:auto}
+#finance .f-scroll,#finance pre{max-height:min(22rem,55dvh);overflow:auto;scrollbar-color:var(--muted) transparent}
 #finance .f-scroll>*{padding-block:var(--s8);border-bottom:1px solid var(--line);font-size:var(--fs14)}
-#finance pre{white-space:pre-wrap}
+#finance pre{white-space:pre-wrap;background:var(--bg);padding:var(--s12);border-radius:var(--r12);margin:0}
 #finance .f-scroll .f-pair span{flex:1 1 10rem}
 @media(hover:hover){
+ #finance .f-quick .outline:hover{background:var(--crystal)}
  #finance .f-stat:hover :is(strong,span),#finance .f-line:hover strong,#finance summary:hover{color:var(--blue)}
  #finance .f-period summary:hover{text-decoration:underline;text-underline-offset:var(--s4)}
 }
@@ -132,11 +155,18 @@
  #finance :is(.f-quick button,.f-stat,.f-ledger button,.f-bars button){transition:scale var(--spring),background-color .14s,color .14s}
  #finance :is(.f-quick button,.f-stat,.f-ledger button,.f-bars button):enabled:active{scale:.98}
  #finance .f-period summary svg:last-child{transition:rotate var(--spring)}
+ #finance .f-bars i::before{animation:finance-bar var(--spring)}
+ #finance details[open]>:not(summary){animation:finance-reveal var(--spring)}
 }
+/* Keep each amount proportional even while the view is settling. */
+@keyframes finance-bar{from{opacity:.5}}
+@keyframes finance-reveal{from{opacity:0;translate:0 calc(-1 * var(--s4))}}
 @container finance (max-width:820px){
  #finance .f-tabs{grid-template-columns:repeat(3,minmax(0,1fr));border-radius:var(--r20)}
  #finance .f-tabs button{border-radius:var(--r12)}
  #finance .f-daily,#finance .f-home,#finance .f-grid:has(.f-account){grid-template-columns:minmax(0,1fr);gap:var(--s12)}
+ #finance .f-home{padding:0;gap:var(--s16)}
+ #finance .f-home .f-box+.f-box{border-inline-start:none;border-top:1px solid var(--line);padding-top:var(--s16)}
  #finance .f-quick{width:100%;justify-self:stretch}
  #finance .f-stat{padding:var(--s16)}
  #finance .f-budget .f-stat{padding:0}
@@ -156,7 +186,8 @@
  #finance :is(.f-hint,.f-tabs button,.f-quick .outline){font-size:var(--fs12)}
  #finance .f-tabs button{padding:var(--s8) var(--s4)}
  #finance .f-quick .outline{flex-direction:column;gap:var(--s4);min-height:var(--h56)}
- #finance .f-quick .f-actions{gap:var(--s4)}
+ #finance .f-quick .f-actions{border-radius:var(--r20)}
+ #finance .f-quick .outline{border-radius:var(--r12)}
  #finance .f-empty{padding:var(--s8)}
  #finance .f-heading h2{font-size:var(--fs16)}
  #finance .f-budget .f-stat strong{font-size:var(--fs16)}

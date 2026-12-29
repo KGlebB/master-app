@@ -10,6 +10,7 @@
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
 <link rel="manifest" href="./app.webmanifest">
 <link rel="stylesheet" href="./tokens.css">
+<script type="module" src="./appearance.mjs" blocking="render"></script>
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./home.css">
 <link rel="stylesheet" href="./task-picker.css">
@@ -25,6 +26,7 @@
 <title>Мастер-апп</title>
 </head>
 <body>
+<div class="atmosphere" aria-hidden="true"><div class="refraction"></div><div class="horizon"></div></div>
 <div id="app" aria-live="off"><div class="splash"><img src="mark.svg" alt="">Мастер-апп</div></div>
 <dialog id="modal"></dialog>
 <dialog id="note-dialog" aria-label="Редактор заметки"></dialog>

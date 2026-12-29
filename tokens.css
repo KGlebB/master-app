@@ -7,15 +7,29 @@
   --i16:16px; --i20:20px; --i24:24px;
   --h32:32px; --h44:44px; --h56:56px;
   --compact:var(--h32);
-  --ink:#152338; --muted:#50647b; --line:#213e6317;
-  --blue:#1559d7; --light:#e6f0ff; --bg:#f3f6fb; --surface:#fff;
-  --accent-fill:linear-gradient(156deg,#397ffe,#1e62e4 52%,#1e53cb);
+  color-scheme:light;
+  --ink:#121f36; --muted:#51637c; --line:#284e7922;
+  --blue:#174fbd; --light:#e7efff; --bg:#f7f9fd; --surface:#fff;--raised:#fff;
+  --danger:#b02a3f;--warning:#9a4409;--success:#08715c;--violet:#6941bc;--on-accent:#fff;
+  --rule:#b2c2d9;--border:#42699835;--mark:#1756c4;--complete-fill:#10775d;
+  --danger-soft:color-mix(in srgb,var(--danger) 9%,var(--surface));
+  --warning-soft:color-mix(in srgb,var(--warning) 9%,var(--surface));
+  --success-soft:color-mix(in srgb,var(--success) 9%,var(--surface));
+  --violet-soft:color-mix(in srgb,var(--violet) 9%,var(--surface));
+  --accent-fill:linear-gradient(156deg,#3877f7,#225ddd 52%,#174aca);
   --accent-shadow:inset 0 1px 1px #ffffff70,inset 0 -1px 1px #123fa040,0 2px 4px #123f9921,0 8px 16px -8px #1249c362;
-  --glass:rgb(251 253 255 / .72);
-  --glass-fill:linear-gradient(153deg,#ffffff69,#ffffff00 46%,#bdd8ff17),var(--glass);
-  --glass-blur:blur(22px) saturate(165%);
+  /* Canvas, matte content, secondary panels, controls, moving selection. */
+  --porcelain:linear-gradient(154deg,#ffffffa3,#ffffff12),#fcfdfff2;
+  --frost:color-mix(in srgb,var(--surface) 76%,var(--light));
+  --glass:rgb(248 252 255 / .67);
+  --reflection:radial-gradient(ellipse 42% 120% at 24% -60%,var(--sheen),transparent);
+  --glass-fill:var(--reflection),linear-gradient(148deg,#ffffff82,transparent 48%,#a4c5ff2e),var(--glass);
+  --glass-blur:blur(20px) saturate(150%);
+  --crystal:linear-gradient(148deg,#fffe,transparent 54%,#99c4ff42),#ffffffba;
+  --crystal-shadow:inset 0 0 0 1px #ffffffd9,inset 0 -2px 6px #609ef34d,0 0 0 1px #446edd40,0 4px 12px -6px #234a976b;
+  --sheen:#fff9;--shade:#132d563d;
   --shadow:0 2px 4px #243f6505,0 12px 32px -16px #294f7e1c;
-  --glass-shadow:inset 0 0 0 1px #ffffffa8,inset 0 1px 1px #fff,inset 0 -2px 4px #638bc11a,
+  --glass-shadow:inset 0 0 0 1px #ffffffbf,inset 0 1px 1px #fff,inset 0 -2px 4px #638bc11a,
     0 0 0 1px #355f980a,0 2px 4px #233e6f08,0 12px 24px -12px #274a7d30;
   --elevation:0 12px 32px #132d561b,0 1px 4px #132d560d;
   --gap:var(--s16); --pad:var(--s24);
@@ -27,6 +41,21 @@
   --safe-top:env(safe-area-inset-top,0px);
   --spring:360ms cubic-bezier(.2,.85,.22,1.07);
 }
+:root[data-theme=dark]{
+ color-scheme:dark;
+ --bg:#0e131e;--ink:#f0f4ff;--muted:#b0bed5;--blue:#a4c5ff;--light:#263a5c;
+ --line:#abc8ff26;--border:#a9c5f843;--rule:#7185a8;--surface:#191f2d;--raised:#212b3e;
+ --danger:#ff99a5;--warning:#ffbc83;--success:#80dfbf;--violet:#c3adff;
+ --porcelain:linear-gradient(152deg,#ccdfff06,transparent),#171e2cf5;
+ --glass:#16223ac9;--glass-fill:var(--reflection),linear-gradient(148deg,#f1f7ff18,transparent 48%,#82beff0d),var(--glass);
+ --crystal:linear-gradient(152deg,#deefff30,transparent 55%,#77adfd20),#263955ef;
+ --crystal-shadow:inset 0 0 0 1px #afd9ff54,inset 0 1px 2px #eff6ff57,inset 0 -2px 6px #7bbfff4d,0 4px 8px #0002;
+ --sheen:#daeaff47;--shade:#03071680;
+ --accent-shadow:inset 0 1px 1px #ffffff73,0 4px 16px -4px #0a39b8a3;
+ --shadow:0 12px 32px -16px #0003;
+ --glass-shadow:inset 0 0 0 1px #d8ecff29,inset 0 1px 1px #ffffff36,inset 0 -2px 4px #638bc124,0 12px 24px -12px #0006;
+ --elevation:0 12px 32px #03081b60,0 1px 4px #09122638;
+}
 @supports (animation-timing-function:linear(0,1)) {
   :root{--spring:420ms linear(0,.068,.215,.387,.551,.691,.803,.886,.944,.982,1.004,1.014,1.017,1.016,1.013,1.009,1.006,1.003,1)}
 }
@@ -35,19 +64,19 @@
 }
 @media(max-width:760px) {
   :root{--pad:var(--s16);--gap:var(--s12)}
-}
-@media(max-width:480px) {
   :root{--left:0px;--dock-h:calc(var(--h56) + var(--s32) + var(--safe-bottom))}
 }
 @media(prefers-reduced-motion:reduce) {
   :root{--spring:0s linear}
 }
 @supports not (backdrop-filter:blur(1px)) {
-  :root{--glass:#fbfcff;--glass-fill:var(--surface);--glass-blur:none}
+  :root[data-theme]{--glass:var(--surface);--glass-fill:var(--surface);--glass-blur:none;--porcelain:var(--surface);--crystal:var(--raised)}
 }
-@media(prefers-reduced-transparency:reduce){:root{--glass:#fff;--glass-fill:var(--surface);--glass-blur:none}}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  :root[data-theme]{--glass:var(--surface);--glass-fill:var(--surface);--glass-blur:none;--porcelain:var(--surface);--crystal:var(--raised)}
+}
 @media(prefers-contrast:more) {
-  :root{--glass:#fff;--glass-fill:var(--surface);--glass-blur:none;--line:#73829b;--muted:#354761}
+  :root[data-theme]{--line:var(--muted);--muted:var(--ink);--crystal-shadow:inset 0 0 0 2px var(--blue)}
 }
 
 /* The non-Apple WebKit port can measure different Manrope weights but
