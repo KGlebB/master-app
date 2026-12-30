@@ -11,9 +11,9 @@ jobs:
   test:
     # Only supersede stale builds. Never interrupt an active Pages deployment.
     concurrency:
-      group: master-app-pages
+      group: master-app-pages-build
       cancel-in-progress: true
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
@@ -148,7 +148,7 @@ jobs:
     concurrency:
       group: master-app-pages-deploy
       cancel-in-progress: false
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       contents: read
