@@ -307,9 +307,9 @@ async function action(u,act,id){
  if(act==='undoImport')u.results=u.results.filter(x=>x.importId!==id)
  back(u);u.message='Изменения сохранены.'
 }
-export function financeController(onSessionEnd){
+export function financeController(onSessionEnd,{sessionChannel}={}){
  let current
- const channel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('masterapp-finance-session-v2'):null
+ const channel=sessionChannel===undefined?(typeof BroadcastChannel!=='undefined'?new BroadcastChannel('masterapp-finance-session-v2'):null):sessionChannel
  function clear(){
   current?.root.replaceChildren()
   current=null

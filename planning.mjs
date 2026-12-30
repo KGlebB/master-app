@@ -2,7 +2,7 @@ import {switcher,esc,icon,btn,ib,options,priorityFlag,agents,statuses,assignment
 import {dueDay,dueLater,pastDue,clockTime} from './lib/schedule.mjs'
 import {assignmentHistory} from './assignment-history.mjs'
 import {placementOf,projectOf} from './lib/relations.mjs'
-import {duration,forecast,byTitle,scopeName,scopeOptions,planRows,matchesFilter,predecessorList,milestoneLinks,projectGroups} from './lib/planning.mjs'
+import {duration,forecast,byTitle,scopeName,scopeOptions,planRows,matchesFilter,predecessorList,effectiveMilestoneLinks,automaticMilestone,tasksForMilestone,projectGroups} from './lib/planning.mjs'
 import {latestReport} from './lib/dot-entry.mjs'
 import {dateKey} from './lib/local.mjs'
 
@@ -70,11 +70,12 @@ export function taskRow(t,state,showOwner=false,tree=false){
   children.length&&meta(icon('ListChecks','sm')+children.filter(x=>x.status==='done').length+' из '+children.length),
   !done&&waiting.length&&meta(icon('GitBranch','sm')+'Блокирующая задача «'+esc(waiting[0].title)+'»'+(waiting.length>1?' +'+(waiting.length-1):'')),
   dueLater(t.due,parent?.due)&&meta(icon('TriangleAlert','sm')+'Позже родительской задачи'),
+  automaticMilestone(state,t.id)&&meta(icon('Diamond','sm')+'Авто · '+esc(automaticMilestone(state,t.id).title)),
   showOwner&&meta('Моя задача')
  ].filter(Boolean).join('')
  return '<div class="task '+(done?'done':'')+'">'+
  btn('toggle',done?icon('Check','sm'):'','check',t.id,(done?'Открыть повторно — ':'Завершить — ')+t.title)+
- btn('editTask','<strong>'+esc(t.title)+'</strong>'+(info?'<small>'+info+'</small>':''),'itemname',t.id)+
+ btn('taskDetail','<strong>'+esc(t.title)+'</strong>'+(info?'<small>'+info+'</small>':''),'itemname',t.id)+
  deadline(t,day,state.settings)+priorityFlag(t)+
  ib('editTask','Ellipsis','Действия с задачей',t.id)+'</div>'
 }
@@ -87,16 +88,16 @@ export function workList(state,ui,toolbar=control=>control){
  (tasks.length?'<div class="assignments">'+tasks.map(t=>assignmentRow(t,state,ui)).join('')+'</div>':empty('Поручений нет','Bot'))
 }
 function milestoneRow(m,state,tree){
- const tasks=state.tasks.filter(t=>t.owner==='me'&&m.taskIds.includes(t.id)&&projectOf(t)===m.projectId)
+ const tasks=tasksForMilestone(state,m)
  const progress=tasks.length?'Выполнено '+tasks.filter(t=>t.status==='done').length+' из '+tasks.length:'Нет связанных задач'
  const label=tree?'Веха':'Веха · '+(byId(state.projects,m.projectId)?.title||'Проект')
  return '<div class="task milestone'+(m.achievedAt?' achieved':'')+'">'+
  btn('achieve',icon(m.achievedAt?'CheckCheck':'Diamond'),'ib diamond',m.id,(m.achievedAt?'Вернуть веху — ':'Отметить достижение — ')+m.title)+
- btn('editMilestone','<strong>'+esc(m.title)+'</strong><small>'+meta(esc(label))+meta(progress)+(m.achievedAt?meta('Достигнута '+dateTime(m.achievedAt)):'')+'</small>','itemname',m.id)+
+ btn('milestoneDetail','<strong>'+esc(m.title)+'</strong><small>'+meta(esc(label))+meta(progress)+(m.achievedAt?meta('Достигнута '+dateTime(m.achievedAt)):'')+'</small>','itemname',m.id)+
  deadline(m,today(state.settings),state.settings)+ib('editMilestone','Ellipsis','Изменить веху',m.id)+'</div>'
 }
 function taskReference(t){
- return btn('editTask',icon('Link2','sm')+'<span>'+esc(t.title)+'</span>'+icon('ArrowUpRight','sm'),
+ return btn('taskDetail',icon('Link2','sm')+'<span>'+esc(t.title)+'</span>'+icon('ArrowUpRight','sm'),
   'task-reference',t.id,'Открыть связанную задачу — '+t.title)
 }
 function milestoneGroup(m,state,content,ui){
@@ -106,7 +107,7 @@ function milestoneGroup(m,state,content,ui){
  const status=m.archived?' · Архив':m.achievedAt?' · Достигнута':''
  // A caption supplies context without a second achievement action or a false deadline.
  const header=m.isMilestone?milestoneRow(m,state,tree):
-  btn('editMilestone',icon('Diamond','sm')+'<span>'+esc(m.title+status)+'</span>','milestone-caption',m.id,'Веха — '+m.title+status)
+  btn('milestoneDetail',icon('Diamond','sm')+'<span>'+esc(m.title+status)+'</span>','milestone-caption',m.id,'Веха — '+m.title+status)
  return '<section class="milestone-group" data-milestone="'+esc(m.id)+'"><div class="milestone-heading">'+fold+header+'</div>'+
   (content&&!folded?'<div class="milestone-tasks">'+content+'</div>':'')+'</section>'
 }
@@ -153,7 +154,9 @@ function treeView(state,ui,rows,links){
  function branch(kind,key,name,heading,body,tools='',extra=''){
   const token=kind+'/'+key,folded=ui.collapsed?.has(token)
   return '<section class="branch '+kind+' '+extra+'"><div class="branch-head">'+
-    disclosure(ui,token,'— '+name,'folder-label',heading)+
+    (kind==='project-tree'?disclosure(ui,token,'— '+name,'ib project-fold')+
+      btn('projectDetail',heading,'folder-label project-detail-title',key,'Открыть проект — '+name):
+      disclosure(ui,token,'— '+name,'folder-label',heading))+
     tools+'</div>'+(folded?'':'<div class="branch-body">'+body+'</div>')+'</section>'
  }
  const tasksAt=placement=>ordered(rows.tasks.filter(t=>placementOf(t)===placement))
@@ -208,13 +211,70 @@ function treeView(state,ui,rows,links){
  if(rest)panels.push('<section class="panel"><h2>Проверить связи</h2>'+rest+'</section>')
  return panels.join('')
 }
+const detailLink=(act,r,symbol)=>btn(act,icon(symbol,'sm')+'<span>'+esc(r.title)+'</span>'+icon('ChevronRight','sm'),'detail-link',r.id)
+const simpleProgress=rows=>{
+ const n=rows.length,done=rows.filter(t=>t.status==='done').length,percent=n?Math.round(done/n*100):0
+ return '<div class="detail-progress"><span><b>'+done+' / '+n+'</b> выполнено</span><span>'+percent+'%</span><progress max="100" value="'+percent+'" aria-label="Прогресс '+percent+'%"></progress></div>'
+}
+function detailPanel(title,body,tool=''){
+ return '<section class="panel detail-panel"><div class="title"><h3>'+title+'</h3>'+tool+'</div>'+body+'</section>'
+}
+const taskList=(rows,state)=>rows.length?ordered(rows).map(t=>taskRow(t,state)).join(''):'<p class="quiet">Нет задач</p>'
+const inlineNotes=r=>r.notes?'<p class="detail-notes">'+esc(r.notes)+'</p>':''
+function detailPage(state,ui){
+ const {kind,id}=ui.planDetail
+ const list=({project:state.projects,milestone:state.milestones,task:state.tasks})[kind]
+ const r=byId(list,id)
+ if(!r||(kind==='task'&&r.owner!=='me'))return '<div class="panel">'+btn('planList',icon('ArrowLeft')+'Планирование','textlink')+empty('Запись недоступна','CircleAlert')+'</div>'
+ const p=kind==='project'?r:byId(state.projects,kind==='milestone'?r.projectId:projectOf(r))
+ const area=byId(state.activities,p?.activityId)
+ const edit=({project:'editProject',milestone:'editMilestone',task:'editTask'})[kind]
+ const captions={project:'Проект',milestone:'Веха',task:'Задача'}
+ const breadcrumbs=btn('planList',icon('ArrowLeft','sm')+'Планирование','textlink')+
+  (p&&kind!=='project'?'<span>›</span>'+btn('projectDetail',esc(p.title),'textlink',p.id):'')
+ const due=r.due?dueText(r.due,today(state.settings)):'Без срока'
+ const status=kind==='task'?statuses[r.status]:kind==='milestone'?(r.achievedAt?'Достигнута':'В работе'):r.stage||'В работе'
+ const link=r.url?'<a class="textlink" target="_blank" rel="noopener noreferrer" href="'+esc(r.url)+'">'+icon('ExternalLink','sm')+'Ссылка на результат</a>':''
+ const hero='<section class="panel detail-hero"><div class="detail-kicker">'+(p?dot(p):'')+captions[kind]+(r.archived?' · Архив':'')+'</div><div class="title"><h2>'+esc(r.title)+'</h2>'+ib(edit,'Pencil','Изменить '+captions[kind].toLowerCase(),r.id)+'</div>'+
+  '<div class="detail-chips"><span>'+esc(status)+'</span>'+(kind!=='project'?'<span>'+icon('CalendarDays','sm')+esc(due)+'</span>':'')+(area?'<span>'+esc(area.title)+'</span>':'')+'</div>'+inlineNotes(r)+link+'</section>'
+ let content=''
+ if(kind==='project'){
+  const tasks=state.tasks.filter(t=>t.owner==='me'&&!t.archived&&projectOf(t)===p.id)
+  const milestones=ordered(state.milestones.filter(m=>m.projectId===p.id&&!m.archived))
+  const links=effectiveMilestoneLinks(state,tasks)
+  content=detailPanel('Прогресс',simpleProgress(tasks))+
+   detailPanel('Вехи',milestones.map(m=>'<div class="detail-milestone">'+milestoneRow(m,state,true)+simpleProgress(tasksForMilestone(state,m))+'</div>').join('')||'<p class="quiet">Нет вех</p>',btn('addMilestone',icon('Plus','sm')+'Веха','textlink',p.id))+
+   detailPanel('Задачи без вехи',taskList(tasks.filter(t=>!links.has(t.id)),state),btn('addTask',icon('Plus','sm')+'Задача','textlink','p:'+p.id))+
+   detailPanel('Задачи по вехам',taskList(tasks.filter(t=>links.has(t.id)),state))
+ }else if(kind==='milestone'){
+  const members=tasksForMilestone(state,r)
+  const auto=members.filter(t=>automaticMilestone(state,t.id)?.id===r.id)
+  const explicit=members.filter(t=>!auto.some(a=>a.id===t.id))
+  content=detailPanel('Прогресс',simpleProgress(members),btn('achieve',icon(r.achievedAt?'Diamond':'Check','sm')+(r.achievedAt?'Вернуть':'Достигнута'),'textlink',r.id))+
+   detailPanel('Назначены вручную',taskList(explicit,state),btn('editMilestone',icon('Pencil','sm')+'Связи','textlink',r.id))+
+   detailPanel('Назначены автоматически','<p class="quiet">Задачи без ручных связей относятся к ближайшей следующей вехе по сроку. При равных сроках назначение не делается.</p>'+taskList(auto,state))
+ }else{
+  const milestones=effectiveMilestoneLinks(state,[r]).get(r.id)||[]
+  const parent=byId(state.tasks,r.parentId)
+  const children=state.tasks.filter(t=>t.owner==='me'&&t.parentId===r.id&&!t.archived)
+  const after=state.tasks.filter(t=>t.owner==='me'&&r.afterIds?.includes(t.id))
+  content=detailPanel('Выполнение',btn('toggle',icon(r.status==='done'?'CircleCheck':'Circle')+(r.status==='done'?'Вернуть в работу':'Завершить задачу'),'outline',r.id)+simpleProgress(children))+
+   detailPanel('Связи',(p?detailLink('projectDetail',p,'Folder'):'')+(parent?detailLink('taskDetail',parent,'CornerDownRight'):'')+
+    milestones.map(m=>detailLink('milestoneDetail',m,'Diamond')+(automaticMilestone(state,r.id)?'<small class="quiet">Автоматически по сроку</small>':'')).join('')+
+    (after.length?'<h4>Предшествующие задачи</h4>'+after.map(t=>detailLink('taskDetail',t,'GitBranch')).join(''):''),btn('editTask',icon('Pencil','sm')+'Изменить','textlink',r.id))+
+   detailPanel('Подзадачи',taskList(children,state),btn('addChild',icon('Plus','sm')+'Подзадача','textlink',r.id))+
+   detailPanel('История',btn('history',icon('History')+'Открыть историю','textlink',r.id))
+ }
+ return '<div class="planning-detail"><nav class="detail-breadcrumbs" aria-label="Навигация по планированию">'+breadcrumbs+'</nav>'+hero+'<div class="detail-grid">'+content+'</div></div>'
+}
 export function planning(state,ui){
+ if(ui.planDetail)return detailPage(state,ui)
  const day=today(state.settings),rows=planRows(state,ui,day),tree=ui.view==='tree'
  const view=switcher('view',{dates:icon('CalendarDays','sm')+'По срокам',tree:icon('ListTree','sm')+'По деятельности'},ui.view||'dates','Группировка задач')
  const controls='<div class="plan-controls">'+view+
   '<div class="filters"><select aria-label="Фильтр по статусу" id="filter">'+options({...filters,...statuses,archived:'Архив'},ui.filter||'active')+'</select>'+
   '<select aria-label="Деятельность или проект" id="scope">'+options(scopeOptions(state,'',true),ui.scope||'')+'</select></div></div>'
- const links=milestoneLinks(state,rows.tasks)
+ const links=effectiveMilestoneLinks(state,rows.tasks)
  const content=tree?treeView(state,ui,rows,links):listView(state,rows,day,links,ui)
  const add=(act,text,symbol)=>btn(act,icon(symbol,'sm')+text,'textlink')
  const emptyState='<section class="panel plan-empty">'+empty('Нет задач и вех по этому фильтру','CalendarCheck')+add('addTask','Новая задача','Plus')+'</section>'

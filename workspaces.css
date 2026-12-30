@@ -424,3 +424,34 @@ button.deadline.overdue:hover{background:color-mix(in srgb,var(--danger) 12%,tra
 @media(max-width:390px){
   .head-actions .primary[data-act=addEvent]{flex:1.8}
 }
+
+/* Detail pages preserve the same floating panels and controls as the overview. */
+.planning-detail{display:grid;gap:var(--s16)}
+.detail-breadcrumbs{display:flex;align-items:center;gap:var(--s8);flex-wrap:wrap;color:var(--muted)}
+.detail-hero{display:grid;gap:var(--s12)}
+.detail-kicker,.detail-chips,.detail-chips span{display:flex;align-items:center;gap:var(--s8);flex-wrap:wrap}
+.detail-kicker{color:var(--muted);font-size:var(--fs12);font-weight:700}
+.detail-hero h2{font-size:clamp(1.35rem,4vw,2rem);letter-spacing:-.035em;overflow-wrap:anywhere}
+.detail-chips span{padding:var(--s4) var(--s12);border-radius:var(--pill);background:var(--light);color:var(--blue);font-weight:650;font-size:var(--fs12)}
+.detail-notes{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s16);align-items:start}
+.detail-panel{min-width:0;display:grid;gap:var(--s12)}
+.detail-panel .task{min-width:0}
+.detail-panel .task+.task{margin-top:0}
+.detail-panel .title{gap:var(--s8);flex-wrap:wrap}
+.detail-panel h3{font-size:var(--fs16)}
+.detail-link{display:flex;align-items:center;text-align:left;gap:var(--s8);padding:var(--s12);border-radius:var(--r12);width:100%;justify-content:flex-start}
+.detail-link span{flex:1;min-width:0;overflow-wrap:anywhere}
+.detail-link:hover{color:var(--blue);background:var(--light)}
+.detail-progress{display:grid;grid-template-columns:1fr auto;gap:var(--s8);align-items:center;font-size:var(--fs12);color:var(--muted)}
+.detail-progress b{color:var(--ink)}
+.detail-progress progress{grid-column:1/-1;appearance:none;border:0;width:100%;height:var(--s8);border-radius:var(--pill);overflow:hidden;background:var(--light)}
+.detail-progress progress::-webkit-progress-bar{background:var(--light)}
+.detail-progress progress::-webkit-progress-value{background:var(--blue);border-radius:var(--pill)}
+.detail-progress progress::-moz-progress-bar{background:var(--blue);border-radius:var(--pill)}
+.detail-milestone{border:1px solid var(--line);border-radius:var(--r12);padding:var(--s8)}
+@media(max-width:820px){.detail-grid{grid-template-columns:minmax(0,1fr)}}
+
+.project-fold[aria-expanded=false] .glyph{transform:rotate(-90deg)}
+.project-detail-title{flex:1;min-width:0;padding:var(--s8);border-radius:var(--r12);text-align:left}
+.project-detail-title:hover{background:var(--light);color:var(--blue)}

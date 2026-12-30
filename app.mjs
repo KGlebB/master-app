@@ -4,7 +4,7 @@ import {reportInfo} from './planning.mjs'
 import {assignmentReasons} from './home.mjs'
 import {taskPickers,mountTaskPickers} from './task-picker.mjs'
 import {historyActions} from './assignment-history.mjs'
-import {completionKey,dotNotice} from './lib/assignment-notices.mjs'
+import {attentionKey,dotNotice} from './lib/assignment-notices.mjs'
 import {priorityControl,mountPriority,priorityPatch,dateFields,mountDateFields,updateDue,taskPatch} from './task-fields.mjs'
 import {combineDue,priorityValue} from './lib/schedule.mjs'
 import {latestReport} from './lib/dot-entry.mjs'
@@ -22,7 +22,7 @@ import {nextRentalBoundary} from './clore.mjs'
 import {resourceMaxAge} from './resources.mjs'
 import {beforeCalendarRender,afterCalendarRender,calendarNavigate,updateCalendarClocks} from './calendar.mjs'
 import {noteController} from './note-controller.mjs'
-import {financeController} from './finance.mjs'
+import {lazyFinance} from './finance-loader.mjs'
 import {readPins} from './navigation.mjs'
 import {themes} from './appearance.mjs'
 import {appShell} from './shell.mjs'
@@ -82,7 +82,7 @@ function render(options){
  }
 }
 const notebook=noteController({ui,dialog:$('#note-dialog'),modal,show,toast,guarded,render})
-const finance=financeController(()=>{
+const finance=lazyFinance(()=>{
  if(ui.live||ui.retrying)leaveSession()
 })
 function leaveSession(){
@@ -229,7 +229,7 @@ const record=(kind,key)=>rowsFor(kind).find(r=>r.id===key)
 const notesField=r=>'<label>Описание<textarea name="notes" rows="2" maxlength="8000">'+esc(r.notes)+'</textarea></label>'
 const optional=(list,selected)=>labels(list.filter(r=>!r.archived||r.id===selected))
 const taskLink=t=>btn('editTask',icon(t.status==='done'?'CircleCheck':'Circle','sm')+esc(t.title)+(t.archived?' · Архив':''),'notice',t.id)
-const selectedScope=()=>ui.page==='plan'&&!ui.homeSelection&&ui.scope!=='none'?ui.scope||'':''
+const selectedScope=()=>ui.page==='plan'&&!ui.homeSelection?(ui.planDetail?.kind==='project'?'p:'+ui.planDetail.id:ui.scope!=='none'?ui.scope||'':''):''
 const checks=(name,list,selected=[])=>list.map(t=>'<label class="relation"><input name="'+name+'" type="checkbox" value="'+esc(t.id)+'" '+(selected.includes(t.id)?'checked':'')+'><span>'+esc(t.title)+(t.archived?' · Архив':'')+'</span></label>').join('')
 function relationships(t,key,placement,parentId){
  const personal=db.state.tasks.filter(x=>x.owner==='me'&&x.id!==key)
@@ -239,6 +239,11 @@ function relationships(t,key,placement,parentId){
   taskPickers(db.state,t,key,parentId)+
   (t.id?'<div class="sublist"><div class="title"><b>Подзадачи · '+children.length+'</b>'+btn('addChild',icon('Plus','sm')+'Подзадача','textlink',key)+'</div>'+
    children.map(taskLink).join('')+members.map(m=>btn('editMilestone',icon('Diamond','sm')+esc(m.title),'notice',m.id)).join('')+'</div>':'')
+}
+function markRead(t){
+ if(!t||(t.owner!=='me'&&!dotNotice(t)))return
+ ui.dotRead.add(attentionKey(t,today(db.state.settings)))
+ if(ui.live)try{localStorage.setItem(dotReadKey,JSON.stringify([...ui.dotRead]))}catch{}
 }
 function editTask(t={},preset='me',scope=selectedScope(),parentId=''){
  const key=t.id||id(),owner=t.owner||preset,agent=agents[owner]
@@ -256,11 +261,7 @@ function editTask(t={},preset='me',scope=selectedScope(),parentId=''){
   moreFields(t)+(t.id?'<div class="boxid">ID '+esc(t.id)+' '+link(t.url)+'</div>'+btn('history',icon('History','sm')+'История','textlink',t.id):''),
   saveForm('task',key,t.id?t:undefined,(d,a)=>({...taskPatch(d,t),...(!t.id?{owner}:{}),...(agent?{}:{afterIds:a.getAll('afterIds').sort()})})),
   t.id?'Сохранить':agent?'Создать поручение':parentId?'Создать подзадачу':'Создать задачу',archive(t,'task'))
- if(dotNotice(t)&&t.status==='done'){
-  ui.dotRead.add(completionKey(t))
-  if(ui.live)try{localStorage.setItem(dotReadKey,JSON.stringify([...ui.dotRead]))}catch{}
-  render()
- }
+ if(dotNotice(t)&&t.status==='done'){markRead(t);render()}
  const form=modal.querySelector('form')
  mountDateFields(form,t,db.state.settings)
  mountPriority(form)
@@ -522,12 +523,19 @@ async function sync(){
  if(ui.page==='service')await serviceInfo()
  else await updateHealth()
 }
-function go(page,tab='overview',selection=null){
+const planHash=()=>location.hash.match(/^#plan\/(project|milestone|task)\/([\w-]{1,128})$/)
+function go(page,tab='overview',selection=null,detail=null){
+ if(page==='plan'&&detail){
+  const hash='#plan/'+detail.kind+'/'+detail.id
+  if(location.hash!==hash)history.pushState(null,'',hash)
+ }else if(planHash())history.pushState(null,'',location.pathname+location.search)
  notebook.leave()
  modal.close()
  shell.reset()
  const samePage=app.dataset.page===page
  ui.page=page
+ ui.planDetail=page==='plan'?detail:null
+ if(page==='home'&&ui.calendar)ui.calendar.homeDate=''
  ui.homeSelection=selection
  if(page==='service')ui.serviceTab=tab
  if(page==='notes')notebook.enter()
@@ -663,7 +671,11 @@ const actions={
  approveDot:v=>decide(v,true),rejectDot:v=>decide(v,false),
  agent:v=>{Object.assign(ui,{agent:v,log:'assignments',agentFilter:'all',limit:60});go('log')},
  log:v=>{ui.log=v;ui.limit=60;render()},more:()=>{ui.limit+=60;render()},
- project:v=>{ui.scope='p:'+v;ui.filter='all';ui.collapsed.clear();setView('tree');go('plan')},
+ project:v=>go('plan','overview',null,{kind:'project',id:v}),
+ projectDetail:v=>go('plan','overview',null,{kind:'project',id:v}),
+ milestoneDetail:v=>go('plan','overview',null,{kind:'milestone',id:v}),
+ taskDetail:v=>task(v)?.owner==='me'?go('plan','overview',null,{kind:'task',id:v}):editTask(task(v)),
+ planList:()=>go('plan'),
  addActivity:()=>editActivity(),editActivity:v=>editActivity(record('activity',v)),
  addProject:v=>editProject({},v),editProject:v=>editProject(project(v)),
  addMilestone:v=>editMilestone({},v),editMilestone:v=>editMilestone(record('milestone',v)),
@@ -680,6 +692,7 @@ const actions={
  history:v=>show(agents[task(v)?.owner]?'История поручения':'История задачи',btn('addEvent',icon('Plus')+'Добавить запись','outline',v)+events(db.state.events.filter(e=>e.taskId===v),db.state)),
  search,conflict,receive,
  alerts:()=>show('Требует внимания',attention(db.state,ui,true).html),
+ markRead:v=>{markRead(task(v));render();show('Требует внимания',attention(db.state,ui,true).html);modal.querySelector('[data-act=markRead], [data-act=close]')?.focus()},
  connect:()=>login(),probe:confirmProbe,pair,
  signin:()=>guarded(async()=>{cancelPair();await connect($('#remember-device')?.checked===true)},'Переход к Яндекс ID…'),
  retrySession:()=>location.reload(),
@@ -738,6 +751,7 @@ app.addEventListener('change',e=>{
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-act]')
  if(!b||busy)return
+ if(ui.loadingJournal&&b.dataset.act!=='logout')return
  if(ui.recovery&&!['close','logout','connect','refresh','older','verify','checkDisk','probe'].includes(b.dataset.act))return
  try{
   const {act,value=''}=b.dataset
@@ -748,6 +762,7 @@ document.addEventListener('click',e=>{
  }catch(error){failure(error)}
 })
 document.addEventListener('keydown',e=>{
+ if(ui.loadingJournal)return
  if(e.target.matches?.('.service-tabs [role=tab]')&&!busy&&!e.altKey&&!e.metaKey&&!e.ctrlKey){
   const choices=[...e.target.parentElement.querySelectorAll('[role=tab]')],i=choices.indexOf(e.target),n=choices.length
   const index=({ArrowRight:(i+1)%n,ArrowLeft:(i+n-1)%n,Home:0,End:n-1})[e.key]
@@ -759,10 +774,13 @@ document.addEventListener('keydown',e=>{
  }
 })
 app.onchange=e=>{
+ if(ui.loadingJournal)return
  if(e.target.id==='calDate'&&calendarNavigate('calDate',e.target.value,ui,db.state))render()
  if(['filter','scope','agentFilter'].includes(e.target.id)){ui[e.target.id]=e.target.value;ui.collapsed.clear();render()}
 }
 function rememberRoute(){
+ const plan=planHash()
+ if(plan){sessionStorage.setItem('masterapp.target','plan/'+plan[1]+'/'+plan[2]);return}
  const target=location.hash.match(/^#(?:task\/([\w-]{1,128})|calendar\/changes\/([\w-]{1,128}))$/)
  if(target)sessionStorage.setItem('masterapp.target',target[1]||'calendar/'+target[2])
  if(target||location.hash==='#home')history.replaceState(null,'',location.pathname)
@@ -770,7 +788,22 @@ function rememberRoute(){
 function route(){
  rememberRoute()
  const pending=sessionStorage.getItem('masterapp.target')
- if(!pending)return
+ if(!pending){
+  if(ui.planDetail&&!planHash())go('plan')
+  return
+ }
+ if(pending.startsWith('plan/')){
+  if(!db||ui.recovery)return
+  const match=pending.match(/^plan\/(project|milestone|task)\/([\w-]{1,128})$/)
+  sessionStorage.removeItem('masterapp.target')
+  if(match){
+   const [_,kind,id]=match,recorded=record(kind,id)
+   if(recorded&&(kind!=='task'||recorded.owner==='me')){
+    if(ui.planDetail?.kind!==kind||ui.planDetail.id!==id)go('plan','overview',null,{kind,id})
+   }else toast('Запись недоступна')
+  }
+  return
+ }
  if(!ui.live)return login()
  sessionStorage.removeItem('masterapp.target')
  if(pending.startsWith('calendar/')){
@@ -780,7 +813,53 @@ function route(){
  if(task(pending)){go(task(pending).owner==='dot'?'log':'plan');editTask(task(pending))}
  else toast('Задача недоступна')
 }
+function markStartup(phase,details={}){
+ // Browser Performance timeline contains only timing and aggregate counts.
+ try{performance.mark('masterapp:'+phase,{detail:details})}catch{}
+}
+function noticeState(){
+ ui.dotRead=new Set()
+ ui.dotDoneSince=new Date().toISOString()
+ if(ui.live)try{
+  const stored=JSON.parse(localStorage.getItem(dotReadKey))
+  if(Array.isArray(stored))ui.dotRead=new Set(stored.filter(k=>typeof k==='string'))
+ }catch{}
+}
+let startupTracing=true
+function startupProgress(phase,details={}){
+ if(!startupTracing)return
+ markStartup(phase,details)
+ if(!ui.loadingJournal)return
+ const label=({'dirs:start':'Подключаем рабочие папки…','backup:start':'Проверяем резервную копию…',
+  'list:start':'Сверяем состав рабочего журнала…','files:start':'Загружаем недостающие операции…',
+  'projection:start':'Собираем актуальные карточки…','journal:ready':'Рабочий журнал проверен'})[phase]
+ const message=phase==='files:progress'?'Проверено '+details.checked+' из '+details.count+' операций':label
+ if(!message)return
+ const node=app.querySelector('#startup-status')
+ if(node)node.textContent=message
+}
+function bootSplash(text){
+ app.innerHTML='<div class="splash journal-loading"><img src="mark.svg" alt=""><strong>Мастер-апп</strong><span id="startup-status" role="status">'+esc(text)+'</span></div>'
+}
+async function readOnlyPreview(snapshot,access){
+ if(ui.ending)return
+ if(access.id&&!await isCurrentSession(access.id)){leaveSession();return}
+ if(ui.ending)return
+ const preview=dashboard(snapshot,{...ui,page:'home',calendar:{loading:true}})
+ app.innerHTML=preview
+ const main=app.querySelector('main'),article=main?.querySelector('article')
+ if(!main||!article)return
+ const banner=document.createElement('div')
+ banner.className='warning journal-preview'
+ banner.setAttribute('role','status')
+ banner.innerHTML='<div><strong>Резервная копия · только просмотр</strong><p id="startup-status">Сверяем актуальный журнал…</p></div>'+btn('logout','Выйти','textlink')
+ main.insertBefore(banner,article)
+ for(const control of app.querySelectorAll('button,input,select,textarea'))if(control.dataset.act!=='logout')control.disabled=true
+ for(const anchor of app.querySelectorAll('a[href]')){anchor.removeAttribute('href');anchor.setAttribute('aria-disabled','true')}
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{if(ui.loadingJournal&&app.contains(banner))markStartup('first-home-preview-paint')}))
+}
 async function start(){
+ markStartup('session:start')
  const mode=sessionStorage.getItem('masterapp.mode')
  let access
  if(isCallback()){
@@ -793,7 +872,7 @@ async function start(){
   }catch(e){sessionStorage.removeItem('masterapp.mode');return welcome(e.message)}
  }else if(mode==='demo'&&!/^#(?:task|calendar)\//.test(location.hash)){
   adapter=new Demo()
-  db=new Store(adapter)
+  db=new Store(adapter,{trace:startupProgress})
   await db.init()
   await populate(db)
  }else{
@@ -819,6 +898,7 @@ async function start(){
    return welcome()
   }
  }
+ markStartup('session:end')
  if(access){
   adapter=access.disk
   ui.sessionId=access.id
@@ -828,20 +908,21 @@ async function start(){
    try{localStorage.removeItem(quickLoginKey)}catch{}
   }
   sessionStorage.setItem('masterapp.mode',access.id?'remembered':'disk')
-  db=new Store(adapter)
-  try{await db.init()}
+  noticeState()
+  ui.loadingJournal=true
+  bootSplash('Открываем рабочий журнал…')
+  db=new Store(adapter,{trace:startupProgress})
+  try{await db.init({onPreview:state=>readOnlyPreview(state,access)})}
   catch(e){ui.recovery=true;ui.failed='Не удалось открыть рабочий журнал. '+e.message}
   if(ui.ending)return
   if(access.id&&!await isCurrentSession(access.id))return leaveSession()
- }
- ui.dotRead=new Set()
- ui.dotDoneSince=new Date().toISOString()
- if(ui.live)try{
-  const stored=JSON.parse(localStorage.getItem(dotReadKey))
-  if(Array.isArray(stored))ui.dotRead=new Set(stored.filter(k=>typeof k==='string'))
- }catch{}
+  ui.loadingJournal=false
+  app.replaceChildren() // Force a fresh, fully interactive tree after preview.
+ }else noticeState()
  if(!ui.recovery)ui.read=new Date()
  go(ui.recovery?'service':'home')
+ startupTracing=false
+ if(!ui.recovery)requestAnimationFrame(()=>requestAnimationFrame(()=>markStartup('first-live-home-paint')))
  if(access?.notice)toast(access.notice)
  if(!ui.recovery){calendar.refresh(adapter,true);notebook.start(adapter)}
  if(!ui.recovery)route()
