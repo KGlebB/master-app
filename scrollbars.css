@@ -1,0 +1,23 @@
+[data-opal-scroll]{scrollbar-width:none!important}
+[data-opal-scroll]::-webkit-scrollbar{display:none}
+.opal-scroll{
+ margin:0;padding:0;border:0;background:transparent;overflow:visible;
+ position:fixed;inset:0 auto auto 0;z-index:38;touch-action:none;user-select:none;
+ cursor:pointer;border-radius:var(--pill);isolation:isolate;opacity:.64;
+ transition:opacity .16s ease,background-color .16s ease
+}
+.opal-scroll.y{width:var(--s12)}
+.opal-scroll.x{height:var(--s12)}
+.opal-scroll::before,.opal-scroll>div{
+ position:absolute;inset:0;background:var(--line);border-radius:inherit
+}
+.opal-scroll::before{content:""}
+.opal-scroll>div{cursor:grab;background:color-mix(in srgb,var(--muted) 74%,var(--blue));transition:background .16s ease}
+.opal-scroll.y::before,.opal-scroll.y>div{margin-inline:var(--s4)}
+.opal-scroll.x::before,.opal-scroll.x>div{margin-block:var(--s4)}
+.opal-scroll:is(:hover,.drag){background:var(--line);opacity:1}
+.opal-scroll:is(:hover,.drag)>div{background:var(--blue)}
+.opal-scroll.drag,.opal-scroll.drag>div{cursor:grabbing}
+@media(prefers-reduced-motion:reduce){.opal-scroll,.opal-scroll>div{transition:none}}
+@media(pointer:coarse){.opal-scroll:not(.drag){pointer-events:none;opacity:.46}}
+@media(forced-colors:active){.opal-scroll{display:none}}

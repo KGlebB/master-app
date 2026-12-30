@@ -307,19 +307,8 @@ async function action(u,act,id){
  if(act==='undoImport')u.results=u.results.filter(x=>x.importId!==id)
  back(u);u.message='Изменения сохранены.'
 }
-export function financeController(onSessionEnd){
+export function financeController(){
  let current
- const channel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('masterapp-finance-session-v2'):null
- function clear(){
-  current?.root.replaceChildren()
-  current=null
-  try{
-   for(const key of Object.keys(sessionStorage))if(key.startsWith('masterapp.finance.v2.pending.'))sessionStorage.removeItem(key)
-  }catch{}
- }
- if(channel)channel.onmessage=({data})=>{
-  if(data==='logout'){clear();onSessionEnd?.()}
- }
  function showError(u,error){
   if(current!==u)return
   let alert=u.root.querySelector('.f-alert')
@@ -418,5 +407,5 @@ export function financeController(onSessionEnd){
   if(u?.tab==='settings'&&u.status?.pending&&!u.panel&&!document.hidden)refresh(true)
  },10000)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()})
- return {mount,refresh,logout:()=>{clear();channel?.postMessage('logout')}}
+ return {mount,refresh}
 }

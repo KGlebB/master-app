@@ -21,6 +21,7 @@ export function trackDialogs(root,reduce){
   source=button?.getBoundingClientRect()
  },true)
  const openings=new MutationObserver(records=>{
+  records=records.filter(r=>r.type!=='childList'||[...r.addedNodes,...r.removedNodes].some(n=>!n.classList?.contains('opal-scroll')))
   for(const dialog of new Set(records.map(r=>r.target))){
    if(!dialog.open||reduce.matches)continue
    const inner=records.every(r=>r.target!==dialog||r.type==='childList')

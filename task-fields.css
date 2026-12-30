@@ -58,6 +58,14 @@
 }
 .priority-picker input:active::-webkit-slider-thumb{cursor:grabbing;transform:scale(1.2)}
 .priority-picker input:active::-moz-range-thumb{cursor:grabbing;transform:scale(1.2)}
+@media(hover:hover){
+ .priority-picker input:hover:not(:active)::-webkit-slider-thumb{transform:scale(1.1)}
+ .priority-picker input:hover:not(:active)::-moz-range-thumb{transform:scale(1.1)}
+}
+@media(prefers-reduced-motion:reduce){
+ .priority-picker input::-webkit-slider-thumb{transition:none}
+ .priority-picker input::-moz-range-thumb{transition:none}
+}
 .priority-scale{
  font-size:var(--fs12);font-weight:650;color:var(--muted);
  font-variant-numeric:tabular-nums;user-select:none

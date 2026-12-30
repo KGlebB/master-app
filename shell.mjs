@@ -156,11 +156,16 @@ export function appShell(root,ui,notify){
  }
  // Cache only the current view, never detached pages or their input state.
  let lastMarkup=null
- function updateBell(hasAlerts){
+ function updateBell(count){
   const bell=inRoot('.page-head .bell')
   if(!bell)return
+  const status='Непрочитанных уведомлений — '+count
+  if(bell.getAttribute('aria-description')!==status){
+   bell.setAttribute('aria-description',status)
+   bell.title=status
+  }
   const dot=bell.querySelector('i')
-  if(!!dot===!!hasAlerts)return
+  if(!!dot===!!count)return
   if(dot)dot.remove()
   else bell.append(document.createElement('i'))
   lastMarkup=null

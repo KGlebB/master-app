@@ -1,12 +1,14 @@
-import {projectOf,placementOf} from './lib/relations.mjs'
-import {scopeOptions,scopeName,byTitle,taskWarnings} from './lib/planning.mjs'
+import {placementOf} from './lib/relations.mjs'
+import {scopeOptions,scopeName,byTitle,taskWarnings,milestoneLinks,milestoneWarnings} from './lib/planning.mjs'
+import {planningRouter,readPlanRoute,planViews} from './planning-router.mjs'
 import {reportInfo} from './planning.mjs'
 import {assignmentReasons} from './home.mjs'
 import {taskPickers,mountTaskPickers} from './task-picker.mjs'
 import {historyActions} from './assignment-history.mjs'
-import {completionKey,dotNotice} from './lib/assignment-notices.mjs'
+import {noticeController} from './notice-controller.mjs'
 import {priorityControl,mountPriority,priorityPatch,dateFields,mountDateFields,updateDue,taskPatch} from './task-fields.mjs'
 import {combineDue,priorityValue} from './lib/schedule.mjs'
+import {utc,zoned} from './lib/calendar-time.mjs'
 import {latestReport} from './lib/dot-entry.mjs'
 import {Store} from './lib/store.mjs'
 import {dialogEntry,acceptEntry} from './lib/dialog.mjs'
@@ -22,7 +24,11 @@ import {nextRentalBoundary} from './clore.mjs'
 import {resourceMaxAge} from './resources.mjs'
 import {beforeCalendarRender,afterCalendarRender,calendarNavigate,updateCalendarClocks} from './calendar.mjs'
 import {noteController} from './note-controller.mjs'
-import {financeController} from './finance.mjs'
+import {sessionUI} from './session-ui.mjs'
+import {startup} from './startup.mjs'
+import {installCalendarPicker} from './calendar-picker.mjs'
+import {installScrollbars} from './scrollbars.mjs'
+import {noteTitle} from './notes.mjs'
 import {readPins} from './navigation.mjs'
 import {themes} from './appearance.mjs'
 import {appShell} from './shell.mjs'
@@ -34,18 +40,26 @@ const ui={page:'home',filter:'active',scope:'',view:getView(),collapsed:new Set(
 const quickLoginKey='masterapp.quick-login.v1'
 ui.pins=readPins()
 const shell=appShell(app,ui,toast)
-const dotReadKey='masterapp.dot.completions.v1'
 try{ui.quickLogin=localStorage.getItem(quickLoginKey)==='yes'}catch{}
 let adapter,db,toastTimer,busy=false,formAction
+const preview=startup(app,ui)
+installCalendarPicker(()=>today(db?.state?.settings||{}))
+installScrollbars()
+const independent=page=>page==='notes'||page==='finance'
 const id=()=>crypto.randomUUID()
 const task=v=>db.state.tasks.find(t=>t.id===v)
 const project=v=>db.state.projects.find(p=>p.id===v)
+const planner=planningRouter({ui,app,go,render,setView})
 function render(options){
- if(!db)return
+ if(!db||ui.ending)return
+ if(ui.booting&&!ui.independent)return preview.draw()
+ if(!ui.booting)preview.save(db.state)
  const changing=app.dataset.page!==ui.page
  const current=ui.recovery?null:app.querySelector('.page-head')
+ const alerts=ui.recovery?null:attention(db.state,ui)
+ if(alerts)inbox.observe(alerts)
  if(options?.alertsOnly&&current&&!changing){
-  shell.updateBell(attention(db.state,ui).n)
+  shell.updateBell(alerts.n)
   return
  }
  const keepFinance=ui.page==='finance'&&!ui.recovery&&!!$('#finance')
@@ -56,8 +70,11 @@ function render(options){
  const active=preserve&&app.contains(document.activeElement)?document.activeElement:null
  const top=preserve?window.scrollY:0
  ui.theme=themes.sync(db.state.settings)
- const markup=dashboard(db.state,ui,{mainOnly:!!current})
- if(shell.render(markup,{current,changing,keepFinance,background:options?.background})===false)return
+ const markup=dashboard(db.state,ui,{mainOnly:!!current,alerts})
+ const rendered=shell.render(markup,{current,changing,keepFinance,background:options?.background})
+ if(alerts)shell.updateBell(alerts.n)
+ if(rendered===false)return
+ if(ui.recovery)preview.recover()
  if(!keepFinance)finance.mount($('#finance'),adapter,ui.live)
  if(hasCalendar)afterCalendarRender(app,position,options?.revealCalendarId)
  shell.anchor()
@@ -82,11 +99,14 @@ function render(options){
  }
 }
 const notebook=noteController({ui,dialog:$('#note-dialog'),modal,show,toast,guarded,render})
-const finance=financeController(()=>{
- if(ui.live||ui.retrying)leaveSession()
+const finance=sessionUI(()=>{
+ if(ui.live||ui.retrying||ui.booting)leaveSession()
+},async()=>{
+ if(ui.sessionId&&!await isCurrentSession(ui.sessionId))leaveSession()
 })
 function leaveSession(){
  ui.ending=true
+ document.body.hidden=true
  ui.pushOperation?.abort()
  sessionStorage.removeItem('masterapp.mode')
  sessionStorage.removeItem('masterapp.target')
@@ -95,6 +115,7 @@ function leaveSession(){
 async function logout(revoked=false){
  if(ui.ending)return
  ui.ending=true
+ document.body.hidden=true
  try{localStorage.removeItem(quickLoginKey)}catch{}
  // Delete credentials before another window can restart in response to logout.
  const cleared=await forgetDisk(revoked?ui.sessionId:undefined)
@@ -105,6 +126,7 @@ function revoked(){
  if(ui.live&&ui.sessionId)void logout(true)
 }
 const calendar=calendarController({ui,modal,show,render,guarded,toast,go,state:()=>db.state})
+const inbox=noticeController({ui,modal,show,render,guarded,toast,calendar,state:()=>db.state,adapter:()=>adapter})
 function toast(msg,permanent=false){
  clearTimeout(toastTimer)
  $('#toasts').textContent=msg
@@ -185,10 +207,11 @@ function saveForm(kind,key,base,convert=(d)=>d){
   for(;;){
    try{
     await db.save(kind,key,changes,{opId,base,validateCurrent:state=>{
-     if(kind!=='task')return
-     const current=state.tasks.find(x=>x.id===key)
+     if(kind!=='task'&&kind!=='milestone')return
      const patch=base?Object.fromEntries(Object.entries(changes).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(base[k]))):changes
-     const warnings=taskWarnings(state,current||base,patch).filter(s=>!confirmed.has(s))
+     const notes=kind==='milestone'?milestoneWarnings(state,key,patch):
+      taskWarnings(state,state.tasks.find(x=>x.id===key)||base,patch)
+     const warnings=notes.filter(s=>!confirmed.has(s))
      if(warnings.length)throw Object.assign(Error('Подтвердите действие'),{warnings})
     }})
     break
@@ -200,7 +223,9 @@ function saveForm(kind,key,base,convert=(d)=>d){
     for(const s of error.warnings)confirmed.add(s)
    }
   }
-  if(!ui.homeSelection&&!base&&['activity','project'].includes(kind)){
+  if(!ui.homeSelection&&!base&&ui.page==='plan'&&(ui.planDetail||['projects','tasks','milestones'].includes(ui.view))){
+   if(kind==='project')planner.navigate('project/'+key)
+  }else if(!ui.homeSelection&&!base&&['activity','project'].includes(kind)){
    ui.scope=''
    ui.filter='active'
    setView('tree')
@@ -213,7 +238,10 @@ function saveForm(kind,key,base,convert=(d)=>d){
  }
 }
 function getView(){
- try{return localStorage.getItem('masterapp.plan.view')==='tree'?'tree':'dates'}catch{return 'dates'}
+ try{
+  const value=localStorage.getItem('masterapp.plan.view')
+  return planViews.includes(value)?value:'dates'
+ }catch{return 'dates'}
 }
 function setView(value){
  ui.view=value
@@ -229,16 +257,26 @@ const record=(kind,key)=>rowsFor(kind).find(r=>r.id===key)
 const notesField=r=>'<label>Описание<textarea name="notes" rows="2" maxlength="8000">'+esc(r.notes)+'</textarea></label>'
 const optional=(list,selected)=>labels(list.filter(r=>!r.archived||r.id===selected))
 const taskLink=t=>btn('editTask',icon(t.status==='done'?'CircleCheck':'Circle','sm')+esc(t.title)+(t.archived?' · Архив':''),'notice',t.id)
-const selectedScope=()=>ui.page==='plan'&&!ui.homeSelection&&ui.scope!=='none'?ui.scope||'':''
-const checks=(name,list,selected=[])=>list.map(t=>'<label class="relation"><input name="'+name+'" type="checkbox" value="'+esc(t.id)+'" '+(selected.includes(t.id)?'checked':'')+'><span>'+esc(t.title)+(t.archived?' · Архив':'')+'</span></label>').join('')
+function selectedScope(){
+ if(ui.page!=='plan'||ui.homeSelection)return ''
+ if(ui.planDetail){
+  const {id,kind}=ui.planDetail
+  const place=kind==='task'?placementOf(task(id)):'p:'+(kind==='project'?id:record(kind,id)?.projectId)
+  const current=place.startsWith('p:')&&project(place.slice(2))
+  return current&&!current.archived?place:''
+ }
+ const scope=['dates','tree'].includes(ui.view)?ui.scope:ui.planFilters?.[ui.view]?.scope
+ return scope&&scope!=='none'?scope:''
+}
 function relationships(t,key,placement,parentId){
  const personal=db.state.tasks.filter(x=>x.owner==='me'&&x.id!==key)
  const children=personal.filter(x=>x.parentId===key)
- const members=db.state.milestones.filter(m=>m.taskIds.includes(key))
+ const milestone=t.id&&milestoneLinks(db.state).byTask.get(key)
  return select('placement','Деятельность или проект',scopeOptions(db.state,placement),placement)+
   taskPickers(db.state,t,key,parentId)+
   (t.id?'<div class="sublist"><div class="title"><b>Подзадачи · '+children.length+'</b>'+btn('addChild',icon('Plus','sm')+'Подзадача','textlink',key)+'</div>'+
-   children.map(taskLink).join('')+members.map(m=>btn('editMilestone',icon('Diamond','sm')+esc(m.title),'notice',m.id)).join('')+'</div>':'')
+   children.map(taskLink).join('')+(milestone?btn('planDetail',icon('Diamond','sm')+esc(milestone.title),'notice','milestone/'+milestone.id):'')+
+   btn('planDetail',icon('ArrowUpRight','sm')+'Страница задачи','textlink','task/'+key)+'</div>':'')
 }
 function editTask(t={},preset='me',scope=selectedScope(),parentId=''){
  const key=t.id||id(),owner=t.owner||preset,agent=agents[owner]
@@ -256,22 +294,18 @@ function editTask(t={},preset='me',scope=selectedScope(),parentId=''){
   moreFields(t)+(t.id?'<div class="boxid">ID '+esc(t.id)+' '+link(t.url)+'</div>'+btn('history',icon('History','sm')+'История','textlink',t.id):''),
   saveForm('task',key,t.id?t:undefined,(d,a)=>({...taskPatch(d,t),...(!t.id?{owner}:{}),...(agent?{}:{afterIds:a.getAll('afterIds').sort()})})),
   t.id?'Сохранить':agent?'Создать поручение':parentId?'Создать подзадачу':'Создать задачу',archive(t,'task'))
- if(dotNotice(t)&&t.status==='done'){
-  ui.dotRead.add(completionKey(t))
-  if(ui.live)try{localStorage.setItem(dotReadKey,JSON.stringify([...ui.dotRead]))}catch{}
-  render()
- }
+ inbox.openedDot(t)
  const form=modal.querySelector('form')
  mountDateFields(form,t,db.state.settings)
  mountPriority(form)
  if(!agent)mountTaskPickers(form,db.state,t,key,t.id?t.parentId:parentId)
 }
 function editProject(p={},area=''){
- const activityId=p.id?p.activityId:area||(selectedScope().startsWith('a:')?ui.scope.slice(2):'')
+ const activityId=p.id?p.activityId:area||(selectedScope().startsWith('a:')?selectedScope().slice(2):'')
  show(p.id?'Изменить проект':'Новый проект',field('title','Название',p.title,'text','required maxlength="250"')+
  select('activityId','Деятельность',optional(db.state.activities,activityId),activityId)+
  field('stage','Текущий этап',p.stage,'text','maxlength="150"')+moreFields(p)+link(p.url)+
- (p.id?btn('project',icon('FolderOpen','sm')+'Открыть задачи проекта','textlink',p.id):''),
+ (p.id?btn('project',icon('FolderOpen','sm')+'Страница проекта','textlink',p.id):''),
  saveForm('project',p.id||id(),p.id?p:undefined),p.id?'Сохранить':'Создать проект',archive(p,'project'))
 }
 function editActivity(a={}){
@@ -281,21 +315,27 @@ function editActivity(a={}){
 function editMilestone(m={},preset=''){
  const projects=db.state.projects.filter(p=>!p.archived||p.id===m.projectId).sort(byTitle)
  if(!projects.length)return show('Новая веха','<p>Для вехи нужен проект. Сначала создайте его или верните из архива.</p>'+btn('addProject','Создать проект','primary'))
- const chosen=m.projectId||preset||(selectedScope().startsWith('p:')?ui.scope.slice(2):'')
+ const chosen=m.projectId||preset||(selectedScope().startsWith('p:')?selectedScope().slice(2):'')
  const initial=projects.find(p=>p.id===chosen)?.id||projects[0].id
- const taskPicker=pid=>{
-  const list=db.state.tasks.filter(t=>t.owner==='me'&&projectOf(t)===pid&&(!t.archived||m.taskIds?.includes(t.id))).sort(byTitle)
-  const missing=m.taskIds?.some(key=>!list.some(t=>key===t.id))
-  return (missing?'<p class="advisory">Задачи вне выбранного проекта будут исключены из вехи при сохранении.</p>':'')+
-    (list.length?'<fieldset><legend>Задачи вехи</legend><div>'+checks('taskIds',list,m.taskIds)+'</div></fieldset>':'<p>Задач в этом проекте пока нет. Их можно связать с вехой позже.</p>')
- }
+ const zone=db.state.settings.timeZone
+ const original=m.achievedAt?zoned(m.achievedAt,zone):''
  show(m.id?'Изменить веху':'Новая веха',field('title','Название',m.title,'text','required maxlength="250"')+
  select('projectId','Проект',Object.fromEntries(projects.map(p=>[p.id,p.title])),initial)+field('due','Плановая дата',m.due,'date')+
- '<div class="checklist" id="milestone-tasks">'+taskPicker(initial)+'</div>'+notesField(m)+
- '<label class="choice"><input name="achieved" type="checkbox" '+(m.achievedAt?'checked':'')+'>Веха достигнута'+(m.achievedAt?' · '+dateTime(m.achievedAt):'')+'</label>',
- saveForm('milestone',m.id||id(),m.id?m:undefined,({achieved,...d},all)=>({...d,taskIds:all.getAll('taskIds').sort(),achievedAt:achieved?m.achievedAt||new Date().toISOString():''})),
+ '<small>Задача попадает в первую веху с датой в день её срока или позже. Если таких вех на одну дату несколько, задача остаётся без вехи.</small>'+notesField(m)+
+ '<label class="choice"><input name="achieved" type="checkbox" '+(m.achievedAt?'checked':'')+'>Веха достигнута</label>'+
+ '<div class="cdlg-dates">'+field('achievedAt','Дата и время достижения',original,'datetime-local','required')+'</div>'+
+ (m.id?btn('planDetail',icon('ArrowUpRight','sm')+'Страница вехи','textlink','milestone/'+m.id):''),
+ saveForm('milestone',m.id||id(),m.id?m:undefined,({achieved,achievedAt,...d})=>({...d,
+  achievedAt:!achieved?'':achievedAt===original?m.achievedAt:utc(achievedAt,zone)})),
  m.id?'Сохранить':'Создать веху',archive(m,'milestone'))
- modal.querySelector('[name=projectId]').onchange=e=>$('#milestone-tasks').innerHTML=taskPicker(e.target.value)
+ const {achieved,achievedAt}=modal.querySelector('form').elements
+ function updateAchievement(){
+  achievedAt.disabled=!achieved.checked
+  achievedAt.closest('.cdlg-dates').hidden=!achieved.checked
+  if(achieved.checked&&!achievedAt.value)achievedAt.value=zoned(Date.now(),zone)
+ }
+ achieved.onchange=updateAchievement
+ updateAchievement()
 }
 function addReport(taskId){
  const t=task(taskId)
@@ -348,6 +388,7 @@ function openEvent(e){
  (p?btn('project',icon('Folder')+esc(p.title),'notice',p.id):''))
 }
 function search(){
+ notebook.start(adapter).catch(()=>{}).then(()=>{if(modal.open&&input.isConnected&&input.value.trim())update()})
  show('Поиск по всем разделам','<label class="global-query">'+icon('Search')+
   '<input aria-label="Запрос" type="search" autocomplete="off" placeholder="Найти…"></label>'+
   '<div id="found" aria-live="polite"></div>')
@@ -365,7 +406,10 @@ function search(){
    ...db.state.milestones.filter(match).map(m=>btn('editMilestone',icon('Diamond')+esc(m.title),'notice',m.id)),
    ...db.state.projects.filter(match).map(p=>btn('project',dot(p)+esc(p.title),'notice',p.id))]
   const journal=db.state.events.filter(e=>['event','report'].includes(e.kind)&&match(e)).slice(0,15)
-  found.innerHTML=shortcuts+results.slice(0,25).join('')+(journal.length?events(journal,db.state):'')||empty('Нет совпадений','Search')
+  const notes=ui.notebook.notes?.filter(n=>!n.archived&&(n.title+' '+n.text).toLocaleLowerCase().includes(q))
+   .slice(0,10).map(n=>btn('openFoundNote',icon('NotebookText')+esc(noteTitle(n)),'notice',n.id)).join('')
+  const status=notes===undefined?'<p role="status">'+(ui.notebook.error?'Заметки недоступны':'Ищем в заметках…')+'</p>':notes
+  found.innerHTML=shortcuts+results.slice(0,25).join('')+status+(journal.length?events(journal,db.state):'')||empty('Нет совпадений','Search')
   found.scrollTop=0
  }
  input.oninput=update
@@ -402,12 +446,14 @@ function pair(){
   },'Сверить номер')
 }
 function receipt({id,receipt}){
+ endPreview()
  app.innerHTML='<div class="welcome"><section><div class="signin paired"><h1>Ответ для исполнителя</h1>'+
  '<p>Передайте эту зашифрованную строку команде pair-finish на устройстве '+esc(id.slice(0,8))+'. После подтверждения в терминале вернитесь на сайт.</p>'+
  '<label>Зашифрованный ответ<textarea readonly rows="6" spellcheck="false">'+esc(receipt)+'</textarea></label>'+
  btn('returnToApp','Вернуться в Мастер-апп','primary')+'</div></section></div>'
 }
 function welcome(error=''){
+ endPreview()
  document.title='Мастер-апп · Вход'
  app.innerHTML='<div class="welcome"><div class="vista" aria-hidden="true"></div><section class="glass"><div class="signin">'+
  '<div class="brand"><img src="./mark.svg" alt="">Мастер-апп</div>'+
@@ -514,15 +560,19 @@ async function changePush(){
  }
 }
 async function sync(){
- try{if(ui.recovery)await db.init();else await db.refresh();ui.recovery=false;ui.read=new Date();ui.failed=''}
+ const retry=ui.recovery
+ try{if(retry)await db.init();else await db.refresh();ui.recovery=false;ui.read=new Date();ui.failed=''}
  catch(e){ui.failed=e.message;throw e}
  finally{render({background:true})}
- notebook.start(adapter)
+ if(retry)inbox.start()
+ else inbox.refresh()
  await Promise.all([exchangeDot(),calendar.refresh(adapter),notebook.refresh().catch(()=>{})])
  if(ui.page==='service')await serviceInfo()
  else await updateHealth()
 }
 function go(page,tab='overview',selection=null){
+ if(page==='home')ui.calendar.homeDate=''
+ planner.beforeGo(page,selection)
  notebook.leave()
  modal.close()
  shell.reset()
@@ -530,7 +580,7 @@ function go(page,tab='overview',selection=null){
  ui.page=page
  ui.homeSelection=selection
  if(page==='service')ui.serviceTab=tab
- if(page==='notes')notebook.enter()
+ if(page==='notes'){notebook.start(adapter).catch(()=>{});notebook.enter()}
  document.title=sections[page][0]+' · Мастер-апп'
  render()
  window.scrollTo(0,0)
@@ -652,18 +702,19 @@ const actions={
  ...historyActions(ui,render),
  ...calendar.actions,
  ...notebook.actions,
+ noteNew:()=>{notebook.start(adapter).catch(()=>{});notebook.actions.noteNew()},
+ openFoundNote:id=>{modal.close();go('notes');notebook.actions.noteOpen(id)},
  financeRefresh:()=>finance.refresh(),
  menu:()=>shell.toggle(),configurePins:shell.configure,close:()=>modal.close(),
  serviceTab:selectServiceTab,
  homeBack,homeSection:()=>go(ui.page),
  go:v=>go(v),
- view:v=>{setView(v);render()},
+ ...planner.actions,
  fold:v=>{if(ui.collapsed.has(v))ui.collapsed.delete(v);else ui.collapsed.add(v);render()},
  create,agentHelp,copyGuide,dotProbe:confirmDotProbe,allEvents:v=>allEvents(Number(v)||40),
  approveDot:v=>decide(v,true),rejectDot:v=>decide(v,false),
  agent:v=>{Object.assign(ui,{agent:v,log:'assignments',agentFilter:'all',limit:60});go('log')},
  log:v=>{ui.log=v;ui.limit=60;render()},more:()=>{ui.limit+=60;render()},
- project:v=>{ui.scope='p:'+v;ui.filter='all';ui.collapsed.clear();setView('tree');go('plan')},
  addActivity:()=>editActivity(),editActivity:v=>editActivity(record('activity',v)),
  addProject:v=>editProject({},v),editProject:v=>editProject(project(v)),
  addMilestone:v=>editMilestone({},v),editMilestone:v=>editMilestone(record('milestone',v)),
@@ -679,7 +730,7 @@ const actions={
  addEvent:v=>newEvent(v),event:v=>openEvent(db.state.events.find(e=>e.id===v)),
  history:v=>show(agents[task(v)?.owner]?'История поручения':'История задачи',btn('addEvent',icon('Plus')+'Добавить запись','outline',v)+events(db.state.events.filter(e=>e.taskId===v),db.state)),
  search,conflict,receive,
- alerts:()=>show('Требует внимания',attention(db.state,ui,true).html),
+ ...inbox.actions,
  connect:()=>login(),probe:confirmProbe,pair,
  signin:()=>guarded(async()=>{cancelPair();await connect($('#remember-device')?.checked===true)},'Переход к Яндекс ID…'),
  retrySession:()=>location.reload(),
@@ -737,7 +788,18 @@ app.addEventListener('change',e=>{
 })
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-act]')
- if(!b||busy)return
+ if(b?.matches('a[data-act=planDetail]')){
+  if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return
+  e.preventDefault()
+ }
+ if(!b||busy||ui.ending)return
+ if(ui.booting){
+  const {act,value}=b.dataset
+  if(act==='go')return openEarly(value)
+  if(act==='menu')return shell.toggle()
+  if(act==='logout')return logout()
+  if(!ui.independent||!(/^(note|finance)/.test(act)||act==='close'))return
+ }
  if(ui.recovery&&!['close','logout','connect','refresh','older','verify','checkDisk','probe'].includes(b.dataset.act))return
  try{
   const {act,value=''}=b.dataset
@@ -755,35 +817,84 @@ document.addEventListener('keydown',e=>{
  }
  if(!notebook.open&&(e.ctrlKey||e.metaKey)&&e.code==='KeyK'){
   e.preventDefault()
-  if(db&&!ui.recovery&&!document.querySelector('dialog[open]')&&!busy){shell.toggle(false,false);search()}
+  if(db&&!ui.booting&&!ui.recovery&&!document.querySelector('dialog[open]')&&!busy){shell.toggle(false,false);search()}
  }
 })
 app.onchange=e=>{
+ if(e.target.id!=='plan-search'&&planner.change(e.target))return
  if(e.target.id==='calDate'&&calendarNavigate('calDate',e.target.value,ui,db.state))render()
- if(['filter','scope','agentFilter'].includes(e.target.id)){ui[e.target.id]=e.target.value;ui.collapsed.clear();render()}
+ if(['filter','scope','agentFilter'].includes(e.target.id)){ui[e.target.id]=e.target.value;ui.collapsed.clear();planner.remember();render()}
 }
 function rememberRoute(){
+ const lazy=location.hash.match(/^#(notes|finance|note\/[\w-]{1,200})$/)
+ if(lazy){
+  sessionStorage.setItem('masterapp.target',lazy[1])
+  history.replaceState(null,'',location.pathname)
+  return
+ }
+ const plan=readPlanRoute(location.hash)
+ if(plan)sessionStorage.setItem('masterapp.target','plan/'+plan.path)
  const target=location.hash.match(/^#(?:task\/([\w-]{1,128})|calendar\/changes\/([\w-]{1,128}))$/)
- if(target)sessionStorage.setItem('masterapp.target',target[1]||'calendar/'+target[2])
+ if(target)sessionStorage.setItem('masterapp.target',target[1]?'task/'+target[1]:'calendar/'+target[2])
  if(target||location.hash==='#home')history.replaceState(null,'',location.pathname)
 }
 function route(){
  rememberRoute()
  const pending=sessionStorage.getItem('masterapp.target')
  if(!pending)return
+ if(independent(pending)||pending.startsWith('note/')){
+  sessionStorage.removeItem('masterapp.target')
+  const page=pending==='finance'?'finance':'notes'
+  if(ui.page!==page)go(page)
+  if(pending.startsWith('note/'))notebook.actions.noteOpen(pending.slice(5))
+  return
+ }
+ if(pending.startsWith('plan/')){
+  sessionStorage.removeItem('masterapp.target')
+  const path=pending.slice(5)
+  if(path.startsWith('task/')&&task(path.slice(5))?.owner==='dot'){
+   history.replaceState(null,'',location.pathname)
+   go('log')
+   return editTask(task(path.slice(5)))
+  }
+  return planner.navigate(path,true)
+ }
  if(!ui.live)return login()
  sessionStorage.removeItem('masterapp.target')
  if(pending.startsWith('calendar/')){
   go('calendar')
   return guarded(async()=>{await calendar.refresh(adapter);calendar.actions.calChanges(pending.slice(9))})
  }
- if(task(pending)){go(task(pending).owner==='dot'?'log':'plan');editTask(task(pending))}
- else toast('Задача недоступна')
+ const key=pending.startsWith('task/')?pending.slice(5):pending
+ if(task(key)?.owner==='dot'){go('log');editTask(task(key))}
+ else planner.navigate('task/'+key,true)
+}
+function endPreview(){
+ ui.booting=false
+ delete app.dataset.preview
+ document.body.classList.remove('menu')
+}
+function openEarly(page){
+ if(!Object.hasOwn(sections,page))return
+ shell.reset()
+ ui.nextPage=page
+ ui.independent=!!(ui.live&&db&&independent(page))
+ if(ui.independent){
+  delete app.dataset.preview
+  ui.dotRead??=new Set()
+  go(page)
+ }else{
+  if(ui.page==='finance')finance.mount(null)
+  preview.draw()
+ }
 }
 async function start(){
  const mode=sessionStorage.getItem('masterapp.mode')
+ const isNewLogin=isCallback()
+ ui.booting=true
+ preview.draw()
  let access
- if(isCallback()){
+ if(isNewLogin){
   if(awaitingPair()){
    try{return receipt(await completePair(redirect))}
    catch(e){return welcome(e.message)}
@@ -804,6 +915,7 @@ async function start(){
    sessionStorage.removeItem('masterapp.mode')
    if(!e.retry)return welcome(e.message)
    ui.retrying=true
+   endPreview()
    app.innerHTML='<div class="welcome"><section class="glass"><div class="signin">'+
     '<h1>Мастер-апп</h1><p role="alert">'+esc(e.message)+'</p>'+
     btn('retrySession','Повторить','primary')+btn('logout','Выйти','textlink')+'</div></section></div>'
@@ -820,8 +932,11 @@ async function start(){
   }
  }
  if(access){
+  if(ui.ending)return
   adapter=access.disk
   ui.sessionId=access.id
+  ui.owner=access.owner
+  if(isNewLogin)finance.changed()
   ui.live=true
   if(access.id){
    ui.quickLogin=false
@@ -829,21 +944,40 @@ async function start(){
   }
   sessionStorage.setItem('masterapp.mode',access.id?'remembered':'disk')
   db=new Store(adapter)
-  try{await db.init()}
+  const current=async()=>!access.id||(access.expiresAt>Date.now()&&await isCurrentSession(access.id))
+  if(!await current()||ui.ending)return leaveSession()
+  if(access.id){
+   const checkExpiry=()=>{
+    if(ui.ending)return
+    const left=access.expiresAt-Date.now()
+    if(left<=0)return void logout(true)
+    setTimeout(checkExpiry,Math.min(left,2147483647))
+   }
+   checkExpiry()
+  }
+  calendar.refresh(adapter,true)
+  preview.begin(access.id,current)
+  const pending=sessionStorage.getItem('masterapp.target')
+  if(independent(pending))ui.nextPage=pending
+  if(pending?.startsWith('note/'))ui.nextPage='notes'
+  if(independent(ui.nextPage))openEarly(ui.nextPage)
+  try{await db.init({onPreview:preview.snapshot})}
   catch(e){ui.recovery=true;ui.failed='Не удалось открыть рабочий журнал. '+e.message}
   if(ui.ending)return
-  if(access.id&&!await isCurrentSession(access.id))return leaveSession()
+  if(!await current())return leaveSession()
  }
  ui.dotRead=new Set()
  ui.dotDoneSince=new Date().toISOString()
- if(ui.live)try{
-  const stored=JSON.parse(localStorage.getItem(dotReadKey))
-  if(Array.isArray(stored))ui.dotRead=new Set(stored.filter(k=>typeof k==='string'))
- }catch{}
- if(!ui.recovery)ui.read=new Date()
- go(ui.recovery?'service':'home')
+ endPreview()
+ if(!ui.live)calendar.refresh(adapter,true)
+ if(!ui.recovery){
+  ui.read=new Date()
+  preview.save(db.state)
+  inbox.start()
+ }
+ if(ui.independent&&!ui.recovery)render({background:true})
+ else go(ui.recovery?'service':ui.nextPage||'home')
  if(access?.notice)toast(access.notice)
- if(!ui.recovery){calendar.refresh(adapter,true);notebook.start(adapter)}
  if(!ui.recovery)route()
  if(!ui.recovery)exchangeDot()
  window.addEventListener('hashchange',route)
@@ -902,4 +1036,4 @@ async function start(){
   setInterval(check,60000)
  }
 }
-start().catch(e=>{app.innerHTML='<div class="splash">Не удалось открыть приложение. '+esc(e.message)+btn('retrySession','Повторить','outline')+'</div>'})
+start().catch(e=>{endPreview();app.innerHTML='<div class="splash">Не удалось открыть приложение. '+esc(e.message)+btn('retrySession','Повторить','outline')+'</div>'})

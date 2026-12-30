@@ -53,7 +53,7 @@ export async function openDisk(onRevoked){
     await forgetDisk(id)
     throw new DOMException('Сеанс завершён.','AbortError')
    }
-   return {disk,id,expiresAt}
+   return {disk,id,owner,expiresAt}
   }catch(e){
    if(e.name==='AbortError')throw changed()
    if(e.status===401)throw Error('Яндекс отклонил доступ. Войдите заново.')
@@ -86,7 +86,7 @@ export async function restoreDisk(onRevoked){
   throw Error('Не удалось подтвердить прежний аккаунт. Войдите заново.')
  }
  if(!await isCurrentSession(id))throw changed()
- return {disk,id,expiresAt}
+ return {disk,id,owner,expiresAt}
 }
 
 export function isCurrentSession(id){

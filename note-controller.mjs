@@ -63,7 +63,16 @@ export function noteController({ui,dialog,modal,show,toast,guarded,render}){
   queueMicrotask(()=>{updateList();updateStatus()})
  }
  async function initialize(){
-  await store.init()
+  await store.init({onEmpty(){
+   // Show the confirmed empty journal while the owner file is being created
+   // only if there cannot be a pending local draft. Editing still waits.
+   try{
+    if(!ui.live||ui.ending||Object.keys(localStorage).some(k=>k.startsWith('masterapp.notes.v1/disk/')))return
+    book.notes=[]
+    updateList()
+   }catch{}
+  }})
+  if(ui.ending)return
   session=new NoteDrafts(store,{demo:!ui.live,onChange})
   book.error=''
   onChange()
@@ -71,6 +80,7 @@ export function noteController({ui,dialog,modal,show,toast,guarded,render}){
  function ready(){
   if(session)return Promise.resolve()
   if(!loading)loading=initialize().catch(error=>{
+   delete book.notes
    book.error=error.message||'Не удалось открыть заметки'
    updateList()
    throw error
@@ -78,14 +88,10 @@ export function noteController({ui,dialog,modal,show,toast,guarded,render}){
   return loading
  }
  function start(adapter){
-  if(store)return
+  if(store)return ready()
   disk=adapter
   store=new NoteStore(adapter)
-  ready().catch(()=>{})
-  // A first tap on mobile can focus the editor within the same user gesture.
-  const warm=()=>loadEditor().catch(()=>{})
-  if(window.requestIdleCallback)window.requestIdleCallback(warm,{timeout:1800})
-  else setTimeout(warm,300)
+  return ready()
  }
  function loadEditor(){
   // Keep CodeMirror out of the application's initial dependency graph.

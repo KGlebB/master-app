@@ -1,0 +1,71 @@
+/* Preserve manual editing and form validation, with the same calendar for
+   selecting a date in the period header and in a form. */
+:is(.cdlg-dates input[type=datetime-local],#modal input[type=date])::-webkit-calendar-picker-indicator{display:none}
+:is(.cdlg-dates input[type=datetime-local],#modal input[type=date]){
+ appearance:none;cursor:pointer;font-variant-numeric:tabular-nums
+}
+.date-popup[open]{
+ width:calc(7 * var(--h44) + 2 * var(--s24));padding:var(--s16);
+ font-variant-numeric:tabular-nums;background:var(--porcelain);box-shadow:var(--glass-shadow),var(--elevation)
+}
+.date-title,.date-heading,.date-actions,.date-hour{display:flex;align-items:center;gap:var(--s8)}
+.date-title{padding-inline-start:var(--s8);margin-bottom:var(--s8)}
+.date-title strong{font-size:var(--fs16);letter-spacing:-.015em;flex:1}
+.date-title>.glyph{color:var(--blue)}
+.date-popup .ib{border-radius:var(--pill)}
+.date-heading{
+ gap:var(--s4);border-radius:var(--r12);background:var(--glass-fill);box-shadow:var(--glass-shadow);
+ padding:var(--s4);margin-block:var(--s4) var(--s8)
+}
+.date-popup .date-heading :is(select,input){
+ min-width:0;min-height:var(--compact);padding:var(--s4);font-size:var(--fs14);font-weight:700;
+ border-radius:var(--r8);border-color:transparent;background:transparent
+}
+.date-popup .date-heading :is(select,input):is(:hover,:focus){
+ background:var(--crystal);box-shadow:var(--crystal-shadow)
+}
+.date-popup .date-heading select{flex:1;text-align:center}
+.date-popup .date-heading option{background:var(--surface)}
+.date-popup .date-heading input{
+ width:calc(var(--h44) + var(--s16));appearance:textfield;text-align:center
+}
+.date-heading input::-webkit-inner-spin-button{display:none}
+.date-grid{
+ display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:center;
+ margin:var(--s8) 0 var(--s12);gap:var(--s4) 0;text-align:center
+}
+.date-grid span{color:var(--muted);font-size:var(--fs12);font-weight:700;padding:var(--s4)}
+.date-grid span:nth-child(n+6){color:var(--blue)}
+.date-grid button{
+ min-height:var(--compact);border-radius:var(--r12);font-weight:650;
+ font-size:var(--fs14);outline-offset:-2px;scroll-margin-block:var(--s8)
+}
+.date-grid button[aria-current]{box-shadow:inset 0 0 0 1px var(--blue);color:var(--blue);background:var(--light)}
+.date-grid button:enabled:hover,.date-popup .ib:enabled:hover,.date-actions .textlink:hover{background:var(--light);color:var(--blue)}
+.date-grid button[aria-pressed=true],.date-grid button[aria-pressed=true]:enabled:hover{
+ background:var(--accent-fill);color:var(--on-accent);box-shadow:var(--accent-shadow);font-weight:800
+}
+.date-grid button[aria-pressed=true]:focus-visible{outline-color:var(--on-accent);outline-offset:-4px;outline-width:2px}
+.date-popup button:disabled{opacity:.4;cursor:default}
+.date-actions{flex-wrap:wrap;justify-content:space-between;gap:var(--s4);border-top:1px solid var(--line);padding-top:var(--s8)}
+.date-actions .textlink{min-height:var(--h44);padding-inline:var(--s12);border-radius:var(--r12)}
+.date-actions [data-picker=clear]{color:var(--muted)}
+.date-actions [data-picker=apply]{margin-left:auto}
+.date-popup .date-hour{display:flex;flex-direction:row;justify-content:space-between;margin:0 var(--s4) var(--s12)}
+.date-popup .date-hour input{width:auto}
+@media(max-width:390px){
+ .date-popup[open]{padding:var(--s12)}
+ .date-heading{gap:0}
+ .date-title{margin:0}
+ .date-actions .textlink{padding-inline:var(--s8)}
+}
+@media(max-width:340px){
+ .date-popup[open]{padding:var(--s8)}
+ .date-grid{gap:0}
+ .date-actions .textlink{padding-inline:var(--s4)}
+ .date-actions .primary{padding-inline:var(--s8)}
+}
+@media(forced-colors:active){
+ .date-grid button[aria-current]{border:1px solid CanvasText}
+ .date-grid button[aria-pressed=true]{outline:2px solid Highlight}
+}

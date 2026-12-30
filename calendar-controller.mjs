@@ -4,6 +4,8 @@ import {placementOf} from './lib/relations.mjs'
 import {subfolder} from './lib/local.mjs'
 import {CalendarStore} from './lib/calendar-store.mjs'
 import {zoned,utc} from './lib/calendar-time.mjs'
+import {lessonDetails} from './lib/pskgu-parser.mjs'
+import {sendCheck,receiveCheck} from './lib/pskgu-command.mjs'
 import {refreshPskgu} from './lib/pskgu.mjs'
 import {intervalLabels,pskguCheckDetails} from './calendar.mjs'
 
@@ -24,6 +26,7 @@ const action=(name,caption,id='',glyph='',css='outline')=>btn(name,(glyph?icon(g
 const buttons=(...list)=>'<div class="actions cdlg-actions">'+list.join('')+'</div>'
 const sourceURL='https://rasp.pskgu.ru/preps/nikiforovgb.html'
 const browserKey='masterapp.pskgu.on-open.v1'
+const unavailable='Ручная проверка недоступна. Обновите исполнителя Queue1407 и дождитесь его следующего отчёта.'
 const modeTitles={plan:'Запланировать',timer:'Начать сейчас',manual:'Записать выполненное'}
 const shiftHour=(time,count)=>zoned(Date.parse(time+'Z')+count*3600000,'UTC')
 const doneMessage=r=>r.done?'Отметка о выполнении снята':'Дело выполнено'
@@ -73,7 +76,7 @@ async function optionalFile(adapter,path){
 function validLesson(row){
  return keyOK(row?.id)&&typeof row.title==='string'&&typeof row.start==='string'&&typeof row.end==='string'&&
   Number.isFinite(Date.parse(row.start))&&Date.parse(row.end)>Date.parse(row.start)&&
-  ['groups','room','type'].every(k=>!row[k]||typeof row[k]==='string')
+  ['groups','room','type'].every(k=>row[k]===undefined||typeof row[k]==='string')
 }
 export function readSchedule(schedule,status){
  const lessons=schedule?schedule.lessons:[],changes=schedule?schedule.changes:[]
@@ -82,16 +85,19 @@ export function readSchedule(schedule,status){
     !changes.every(v=>keyOK(v?.id)&&Number.isFinite(Date.parse(v.at))&&Array.isArray(v.items)&&
      v.items.every(item=>typeof item?.kind==='string'&&!!(item.before||item.after)&&
       (!item.before||validLesson(item.before))&&(!item.after||validLesson(item.after))))||
+    ['from','to'].some(k=>status?.[k]&&(!/^\d{4}-\d\d-\d\d$/.test(status[k])||!Number.isFinite(Date.parse(status[k]))))||
     ['successAt','checkedAt','changedAt'].some(k=>status?.[k]!=null&&
       (typeof status[k]!=='string'||!Number.isFinite(Date.parse(status[k])))))
   throw Error('Неполные данные расписания. Попробуйте обновить календарь.')
- return {lessons,changes:[...changes].reverse(),status:status||{}}
+ return {lessons,changes:[...changes].reverse(),status:status||{},revision:schedule?.revision||null}
 }
 
 export function calendarController({ui,modal,show,render,guarded,toast,go,state}){
- const cal=ui.calendar={date:'',mode:'week',records:[],conflicts:[],lessons:[],changes:[],status:{},unread:0,loading:false,error:''}
+ const emptyCalendar=()=>({date:'',homeDate:'',mode:'week',records:[],conflicts:[],lessons:[],changes:[],status:{},unread:0,
+  scheduleReady:false,recordsReady:false,loading:false,error:'',scheduleError:'',recordsError:'',revision:null,command:null})
+ const cal=ui.calendar=emptyCalendar()
  const zone=()=>state().settings.timeZone||''
- const selected=()=>cal.date||today(state().settings)
+ const selected=()=>(ui.page==='home'?cal.homeDate:cal.date)||today(state().settings)
  const record=id=>cal.records.find(r=>r.id===id)
  const lesson=id=>cal.lessons.find(r=>r.id===id)
  const readId=id=>'read_'+id
@@ -104,34 +110,82 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
   const read=new Set(cal.records.filter(r=>r.kind==='read').map(r=>r.sourceId))
   cal.unread=cal.changes.filter(c=>!read.has(c.id)).length
  }
- async function refresh(disk,opening=false,forceSource=false){
-  if(refreshing){await refreshing;if(!forceSource&&adapter===disk)return}
+ function announce(){
+  cal.error=[cal.scheduleError,cal.recordsError].filter(Boolean).join(' ')
+  render({background:true,alertsOnly:!ui.booting&&!['home','calendar'].includes(ui.page)&&
+   !(ui.page==='plan'&&ui.planDetail?.kind==='task')})
+ }
+ const errorText=e=>e instanceof SyntaxError?'Проверьте формат данных.':e.message
+ async function readPair(disk){
+  // The publisher writes schedule first and status second. Re-read both
+  // if the files were fetched on different sides of the commit.
+  for(let i=0;i<3;i++){
+   const [schedule,status]=await Promise.all([optionalFile(disk,'schedule'),optionalFile(disk,'status')])
+   if((schedule?.revision??null)===(status?.revision??null)){
+    if((cal.revision&&!schedule?.revision)||
+     (cal.status.checkedAt&&(!status?.checkedAt||Date.parse(status.checkedAt)<Date.parse(cal.status.checkedAt)))){
+     throw Error('На Диске нет подтверждения новой версии. Сохранено предыдущее расписание.')
+    }
+    return readSchedule(schedule,status)
+   }
+   if(i<2)await new Promise(resolve=>setTimeout(resolve,150*(i+1)))
+  }
+  throw Error('Версии расписания и отчёта на Диске различаются. '+(cal.scheduleReady?'Сохранено предыдущее расписание.':'Повторите обновление.'))
+ }
+ async function refresh(disk,opening=false,force=false){
+  if(refreshing&&adapter===disk){
+   if(!force)return refreshing
+   await refreshing
+   if(adapter!==disk||ui.ending)return
+  }
   if(adapter!==disk){
    adapter=disk
    store=new CalendarStore(disk)
-   Object.assign(cal,{records:[],conflicts:[],lessons:[],changes:[],status:{},unread:0,error:''})
+   Object.assign(cal,emptyCalendar())
+   delete cal.preferredDay
   }
+  const current=store,active=()=>store===current&&!ui.ending
   cal.loading=true
-  refreshing=(async()=>{
+  const schedule=async()=>{
    try{
-    await store.refresh()
+    const source=await readPair(disk)
+    if(!active())return
+    Object.assign(cal,source,{scheduleReady:true,scheduleError:''})
     collect()
-    const [schedule,status]=await Promise.all([optionalFile(disk,'schedule'),optionalFile(disk,'status')])
-    // A browser preference may predate the server installation. A missed
-    // run or an old report must never turn an ordinary sync into a scrape.
-    const server=(status??cal.status).mode==='server'
-    const direct=ui.live&&!server&&(opening||forceSource)&&localImport()
-    const source=direct?await refreshPskgu(disk):{schedule,status}
-    Object.assign(cal,readSchedule(source.schedule,source.status))
-    cal.error=''
-   }catch(e){cal.error='Календарь не удалось обновить. '+(e instanceof SyntaxError?'Проверьте формат данных.':e.message)}
-   finally{
-    cal.loading=false
+    announce()
+    // Only explicit auto-import on opening may contact the source. A
+    // Disk refresh, even with an old browser preference, never does.
+    if(opening&&ui.live&&cal.status.mode!=='server'&&localImport()){
+     const latest=await refreshPskgu(disk)
+     if(active())Object.assign(cal,readSchedule(latest.schedule,latest.status))
+    }
+   }catch(e){if(active())cal.scheduleError='Расписание не обновлено. '+errorText(e)}
+  }
+  const records=async()=>{
+   try{
+    await current.refresh()
+    if(!active())return
+    cal.recordsReady=true
+    cal.recordsError=''
     collect()
-    render({background:true,alertsOnly:ui.page!=='home'&&ui.page!=='calendar'})
-   }
-  })()
-  try{await refreshing}finally{refreshing=null}
+    if(!cal.scheduleReady)announce()
+   }catch(e){if(active())cal.recordsError='Дела не обновлены. '+errorText(e)}
+  }
+  const request=refreshing=Promise.all([schedule(),records()])
+  try{await request}finally{
+   if(refreshing===request)refreshing=null
+   if(active()){cal.loading=false;collect();announce();updateDialog()}
+  }
+ }
+ async function readChanges(ids){
+  const current=store
+  for(const id of new Set(ids)){
+   if(!current||current!==store||ui.ending||!cal.changes.some(row=>row.id===id))throw Error('Обновите список изменений расписания.')
+   if(!record(readId(id)))await current.save({kind:'read',id:readId(id),sourceId:id},{opId:readId(id)})
+   if(current!==store||ui.ending)return false
+   collect()
+  }
+  return true
  }
  function finish(message,revealCalendarId){
   collect()
@@ -195,6 +249,7 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
    const links=context(d,r)
    if(!r&&d.mode==='timer'){
     await store.save(timerRecord({title:d.title,...links},key,at),{base:null,opId})
+    delete cal.preferredDay
     cal.date=zoned(at,zone()).slice(0,10)
     return finish('Таймер запущен',key)
    }
@@ -208,6 +263,7 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
    if(!r&&kind==='work')next.method='manual'
    if(command==='calDone')await store.setDone(next,!r.done,{opId})
    else await store.save(next,{base:r||null,opId})
+   delete cal.preferredDay
    cal.date=d.start.slice(0,10)
    finish(command==='calDone'?doneMessage(r):kind==='work'&&until?'Время учтено':'Дело сохранено',r?undefined:key)
   }
@@ -279,8 +335,11 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
   return quick(()=>save({...r,end},{base:r,opId},'Время учтено'))
  }
  function lessonBody(l){
-  return '<div class="cdlg-lesson"><strong>'+esc(l.title)+'</strong><p>'+esc(span(l,zone()))+'</p>'+
-   [l.type,l.groups,l.room].filter(Boolean).map(x=>'<small>'+esc(x)+'</small>').join('')+
+  const {title,groups,subgroup}=lessonDetails(l)
+  return '<div class="cdlg-lesson"><strong>'+icon('Clock3','sm')+esc(span(l,zone()))+'</strong>'+
+   (l.room?'<strong>'+icon('GraduationCap','sm')+esc(l.room)+'</strong>':'')+
+   '<p>'+(l.type?'<small>'+esc(l.type)+'</small>':'')+esc(title)+'</p>'+
+   (groups||subgroup?'<small>'+esc([groups,subgroup?'Подгруппа '+subgroup:''].filter(Boolean).join(' · '))+'</small>':'')+
    (l.cancelled?'<b>Занятие отменено</b>':l.unverified?'<b>Период требует проверки</b>':'')+'</div>'
  }
  function lessonTime(id){return cal.records.filter(r=>r.kind==='work'&&r.sourceType==='lesson'&&r.sourceId===id)}
@@ -319,7 +378,7 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
   const source=rows.map(change=>{
    const items=change.items.map(({kind,before,after})=>{
     const target=after||before,day=zoned(target.start,zone()).slice(0,10)
-    const summary=r=>'<span>'+esc([r.title,span(r,zone()),r.type,r.groups,r.room].filter(Boolean).join(' · '))+'</span>'
+    const summary=r=>'<span>'+esc([span(r,zone()),r.room,r.type,r.title,r.groups].filter(Boolean).join(' · '))+'</span>'
     return btn('calOpen','<b>'+esc(kind)+'</b>'+(before?summary(before):'')+(after?summary(after):''),'cdlg-change',day)
    }).join('')
    return '<section><div class="title"><strong>'+esc(stamp(change.at,zone()))+'</strong>'+
@@ -331,27 +390,116 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
    (source||empty(revision?'Обновите календарь, чтобы получить эту версию':'Изменений пока нет','CalendarDays')))
  }
  function sourceOptions(){
-  const s=cal.status
-  const server=pskguCheckDetails(s)
-  const offerBrowser=ui.live&&!server&&!cal.loading
-  show('Расписание ПсковГУ','<a class="textlink" href="'+sourceURL+'" rel="noreferrer" target="_blank">Страница преподавателя '+icon('ExternalLink','sm')+'</a>'+
-   label('Источник',!ui.live?'Деморежим':server?'Queue1407':cal.loading?'Загрузка…':localImport()?'Браузер при открытии':'Не настроен')+
+  const s=cal.status,now=Date.now(),server=pskguCheckDetails(s,now)
+  const offerBrowser=ui.live&&!server&&!cal.loading&&cal.scheduleReady&&!cal.scheduleError
+  const history=Array.isArray(s.history)?s.history.filter(h=>{
+   const at=Date.parse(h?.at)
+   return typeof h?.ok==='boolean'&&at>now-86400000&&at<=now
+  }):null
+  const count=history?.filter(h=>h.ok).length
+  const attempts=history?'Успешно · '+count+' / Неудачно · '+(history.length-count):'Нет данных'
+  const expired=!s.to||s.to<=zoned(now,'Europe/Moscow').slice(0,10)
+  const civil=value=>new Intl.DateTimeFormat('ru-RU',{timeZone:'UTC',dateStyle:'medium'}).format(new Date(value+'T12:00Z'))
+  const bounds=s.from&&s.to?s.from===s.to?civil(s.from):civil(s.from)+' — '+civil(s.to):'Нет данных'
+  const latest=expired&&cal.lessons.filter(l=>!l.cancelled&&!l.unverified&&
+   (!s.to||zoned(l.start,'Europe/Moscow').slice(0,10)<=s.to)).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start))[0]
+  const command=cal.command
+  const status=command?.message||''
+  const issue=cal.scheduleError||s.error
+  const check=ui.live&&(server?s.manualCheck===1:offerBrowser)
+  const source=!ui.live?'Деморежим':server?'Queue1407':cal.loading?'Загрузка…':localImport()?'Браузер при открытии':'Браузер'
+  const caution=issue||server?.stale||!s.successAt
+  show('Расписание ПсковГУ','<div class="cdlg-status">'+
+   '<div class="cdlg-checked'+(caution?' attention':'')+'"><span>'+icon(caution?'CircleAlert':'CalendarCheck')+'</span>'+
+   '<div>Последняя успешная проверка<strong>'+esc(stamp(s.successAt,zone()))+'</strong></div></div>'+
+   '<div class="cdlg-origin"><b>'+icon(server?'Server':'CalendarDays','sm')+esc(source)+'</b>'+
+   '<a class="textlink" href="'+sourceURL+'" rel="noreferrer" target="_blank">Страница преподавателя '+icon('ExternalLink','sm')+'</a></div>'+
+   label('Последняя попытка',stamp(s.checkedAt,zone()))+
+   label('Период расписания',bounds)+
+   (server?.stale||expired?'<p class="cdlg-caution">'+(server?.stale?'Отчёт устарел. ':'')+(expired?'Нет данных о будущем периоде.':'')+'</p>':'')+
+   (latest?action('calOpen','Последнее занятие · '+stamp(latest.start,zone()),zoned(latest.start,zone()).slice(0,10),'CalendarDays','textlink'):'')+
+   (issue?'<p class="late">'+esc(issue)+'</p>':'')+
+   (ui.live?'<p>С Диска загрузится сохранённая версия без проверки сайта вуза.</p>':'')+
+   buttons(action('calSync',ui.live?'Обновить с Яндекс Диска':'Обновить календарь','','RefreshCw','primary'))+
+   '<details class="cdlg-source"'+(status?' open':'')+'><summary>Общая информация'+icon('ChevronDown','sm')+'</summary>'+
    (server?label('График проверок',server.schedule)+label('Следующий запуск',server.next)+
-    label('Отчёт сервера',server.report)+'<p>Кнопка обновления календаря загружает последнюю сохранённую версию с Яндекс Диска.</p>':'')+
-   label('Последняя попытка',stamp(s.checkedAt,zone()))+label('Успешная проверка',stamp(s.successAt,zone()))+
-   label('Последнее изменение',stamp(s.changedAt,zone()))+
-   (s.from&&s.to?label('Проверенные даты',s.from+' — '+s.to):'')+
-   (s.error||cal.error?'<p class="late">'+esc(s.error||cal.error)+'</p>':'')+
-   (ui.live?buttons(action('serviceTab','Уведомления на этом устройстве','settings','Bell')):
-    '<p>Для автоматической загрузки подключите Яндекс Диск.</p>')+
-   (offerBrowser?'<label class="choice"><input type="checkbox" name="auto" '+(localImport()?'checked':'')+'>Проверять расписание в браузере при открытии</label>'+
-    '<p>Для прямой загрузки нужны доступ к ПсковГУ через VPN и разрешение сайта на чтение страницы из браузера. После подключения сервера проверки выполняет Queue1407.</p>':''),
+    label('Отчёт сервера',server.report):'')+
+   label('Попытки за 24 часа',attempts)+label('Последнее изменение',stamp(s.changedAt,zone()))+
+   (ui.live&&server&&!check?'<p>'+unavailable+'</p>':'')+
+   (check?'<p>'+(server?'Queue1407 проверит сайт вуза. Ожидание ответа до двух минут.':
+    'Для прямой проверки нужен доступ к ПсковГУ и разрешение сайта на чтение страницы браузером.')+'</p>'+
+    '<button type="button" class="outline" data-act="calCheck"'+(command?.pending?' disabled':'')+'>'+icon('RefreshCw','sm')+'Проверить сайт ПсковГУ</button>':'')+
+   '<p class="cdlg-answer" tabindex="-1" role="status">'+esc(status)+'</p>'+
+   (command?.id?'<small>Запрос '+esc(command.id)+'</small>':'')+
+   (ui.live?buttons(action('serviceTab','Уведомления на этом устройстве','settings','Bell','textlink')):
+    '<p>Для автоматической загрузки подключите Яндекс Диск.</p>')+'</details></div>'+
+   (offerBrowser?'<label class="choice"><input type="checkbox" name="auto" '+(localImport()?'checked':'')+'>Проверять расписание в браузере при открытии</label>':''),
    offerBrowser?async d=>{
     localStorage.setItem(browserKey,d.auto?'yes':'no')
     modal.close();toast('')
-    if(d.auto){await refresh(adapter,false,true);toast(cal.error||cal.status.error||'Расписание проверено')}
+    if(d.auto)await checkSource()
     else toast('Настройки сохранены')
    }:null)
+ }
+ function updateDialog(){
+  if(!modal?.open||!modal.querySelector('.cdlg-status'))return false
+  const previous=modal.scrollTop,active=document.activeElement
+  const focused=active?.dataset.act
+  const restore=['.cdlg-source summary','.cdlg-origin a','[name=auto]','.cdlg-answer','[type=submit]'].find(s=>active?.matches(s))
+  const opened=modal.querySelector('.cdlg-source').open,auto=modal.querySelector('[name=auto]')?.checked
+  sourceOptions()
+  modal.querySelector('.cdlg-source').open=opened
+  if(auto!=null&&modal.querySelector('[name=auto]'))modal.querySelector('[name=auto]').checked=auto
+  const target=focused?modal.querySelector('[data-act="'+focused+'"]:enabled'):restore?modal.querySelector(restore):null
+  const answer=modal.querySelector('.cdlg-answer')
+  const focus=target||(focused==='calCheck'&&answer.textContent?answer:modal.querySelector('[data-act=calSync]'))
+  if(active&&active!==document.body)focus?.focus({preventScroll:true})
+  modal.scrollTop=previous
+  return true
+ }
+ async function checkSource(){
+  if(!ui.live||cal.command?.pending||!adapter)return
+  if(cal.status.mode==='server'&&cal.status.manualCheck!==1)return toast(unavailable)
+  const disk=adapter,command=cal.command={pending:true,message:'Отправляем запрос…'}
+  const current=()=>disk===adapter&&cal.command===command&&!ui.ending
+  const progress=(message,pending=false)=>{
+   if(!current())return
+   Object.assign(command,{message,pending})
+   if(!updateDialog()){if(!pending)toast(message)}
+   else if(modal.querySelector('.cdlg-source').open)
+    modal.querySelector('.cdlg-answer')?.scrollIntoView({block:'nearest'})
+  }
+  progress(command.message,true)
+  try{
+   if(cal.status.mode!=='server'){
+    if(!cal.scheduleReady||cal.scheduleError)throw Error('Обновите расписание с Диска перед проверкой.')
+    const before=cal.revision
+    const source=await refreshPskgu(disk)
+    if(!current())return
+    Object.assign(cal,readSchedule(source.schedule,source.status))
+    collect();announce()
+    return progress(cal.status.mode==='server'?'Подключён Queue1407. Повторите проверку.':
+     cal.status.error||(before===cal.revision?'Проверено. Изменений нет.':'Получено новое расписание.'))
+   }
+   const request=await sendCheck(disk)
+   command.id=request.id
+   progress('Запрос отправлен. Ожидаем ответ Queue1407.',true)
+   const until=Date.parse(request.expiresAt)
+   while(current()&&Date.now()<until){
+    const reply=await receiveCheck(disk,request)
+    if(!current())return
+    if(reply){
+     await refresh(disk,false,true)
+     if(!current())return
+     if(reply.error)return progress('Ошибка проверки. '+reply.error)
+     if(cal.scheduleError||cal.revision!==reply.revision||Date.parse(cal.status.successAt)!==Date.parse(reply.checkedAt))
+      return progress('Сайт проверен. Версия на Диске пока не подтверждена. Обновите расписание с Диска.')
+     return progress(reply.changed?'Проверено. Получено новое расписание.':'Проверено. Изменений нет.')
+    }
+    await new Promise(resolve=>setTimeout(resolve,Math.min(5000,until-Date.now())))
+   }
+   progress('Queue1407 не ответил вовремя. Сохранено последнее подтверждённое расписание.')
+  }catch(e){progress('Проверка не подтверждена. '+errorText(e))}
  }
  function conflicts(){
   const version=r=>!r?'Запись удалена':r.kind==='read'?'Прочитано':r.title+' · '+span(r,zone())+
@@ -374,7 +522,7 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
    empty('Сохранённых копий пока нет')))
  }
  const actions={
-  calOpen:d=>{cal.date=d||selected();cal.mode='day';go('calendar')},
+  calOpen:d=>{delete cal.preferredDay;cal.date=d||selected();cal.mode='day';go('calendar')},
   calNew:d=>edit(null,d),calEdit:id=>{
    const r=record(id)
    if(!r)throw Error('Дело недоступно. Обновите календарь.')
@@ -384,13 +532,17 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
   calLesson:showLesson,calConfirm:confirm,calKeep:showLesson,
   calChanges:changes,calOptions:sourceOptions,calConflicts:conflicts,
   calRead:id=>guarded(async()=>{
-   await store.save({kind:'read',id:readId(id),sourceId:id})
-   collect();render();changes()
+   const batch=cal.changes.filter(c=>c.id===id)
+   if(!await readChanges([id]))return
+   render();changes()
+   await ui.onScheduleRead?.(batch)
   }),
+  calCheck:checkSource,
   calSync:()=>guarded(async()=>{
-   await refresh(adapter,false,true)
-   toast(cal.error||cal.status.error||'Календарь обновлён')
-   if(!cal.status.checkedAt&&ui.live)sourceOptions()
+   const disk=adapter
+   await refresh(disk,false,true)
+   if(adapter!==disk||ui.ending)return
+   toast(cal.error||'Календарь обновлён')
   },'Обновление календаря…'),
   calBackups:()=>guarded(backups,'Проверка копий…'),
   calBackup:()=>guarded(async()=>{await backup();await backups();toast('Копия календаря проверена')},'Сохранение…'),
@@ -414,5 +566,5 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
   minute=now
   if(ui.homeSelection||['home','calendar'].includes(ui.page))render()
  }
- return {refresh,actions,backup,onMinute}
+ return {refresh,actions,backup,onMinute,readChanges}
 }

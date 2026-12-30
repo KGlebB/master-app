@@ -1,6 +1,6 @@
 import {navigation,pageHeader} from './navigation.mjs'
 import {dateKey} from './lib/local.mjs'
-import {dotFilter} from './lib/assignment-notices.mjs'
+import {completionKey,dotFilter} from './lib/assignment-notices.mjs'
 import {clockTime,pastDue} from './lib/schedule.mjs'
 import {placementOf} from './lib/relations.mjs'
 import {scopeName} from './lib/planning.mjs'
@@ -35,48 +35,128 @@ export function events(items,state,compact=false){
 }
 const dotRecord=(state,kind,id)=>kind==='task'&&state.tasks.some(t=>t.id===id&&t.owner==='dot')
 export const isDotConflict=(state,c)=>dotRecord(state,c.kind,c.recordId)
+// The category remains recognisable in history after its original cause ends.
+const noticeCategories={
+ summary:['Календарь','CalendarDays','violet'],schedule:['Календарь','CalendarDays','violet'],
+ calendar:['Календарь','TriangleAlert','amber'],deadline:['Задачи','Clock3','red'],
+ error:['Задачи','CircleAlert','red'],link:['Планирование','Link2','amber'],
+ conflict:['Планирование','GitBranch','amber'],question:['Поручения dot','MessagesSquare','amber'],
+ completion:['Поручения dot','CircleCheck','green'],offer:['Поручения dot','Bot','blue'],
+ exchange:['Поручения dot','CircleAlert','red'],funds:['Аренда сервера','Wallet','amber'],
+ term:['Аренда сервера','Clock3','red'],monitor:['Аренда сервера','Server','amber'],
+ rental:['Аренда сервера','Server','amber'],backup:['Сервис','Database','amber'],
+ copies:['Сервис','Database','amber'],push:['Сервис','BellOff','amber'],report:['Сервис','HeartPulse','amber']
+}
+export function noticeCategory(row){
+ const [name,symbol,tone]=Object.hasOwn(noticeCategories,row.group)?noticeCategories[row.group]:['Сервис','CircleAlert','red']
+ const today=row.group==='deadline'&&row.kind==='doing'
+ return {name,tone:today?'blue':tone,symbol:today?'CalendarDays':symbol}
+}
+const signal=(group,cause,action,value,title,symbol='TriangleAlert',detail='')=>({
+ group,key:JSON.stringify([group,cause]),action,value,title,symbol,detail
+})
+export function scheduleNotice(change){
+ return {...signal('schedule',change.id,'calChanges',change.id,'Изменения расписания ПсковГУ','CalendarDays'),
+  get detail(){
+   return dateTime(change.at)+' · '+change.items.length+' '+plural(change.items.length,['изменение','изменения','изменений'])
+  }}
+}
+export function taskNotice(t,day,time){
+ const [group,kind,reason,symbol]=t.owner==='dot'?
+  (t.status==='done'?['completion','done','dot выполнил поручение','CheckCheck']:['question','wait','dot ждёт вашего ответа','MessagesSquare']):
+  t.status==='error'?['error','late','Ошибка','CircleAlert']:pastDue(t.due,day,time)?
+   ['deadline','late','Срок истёк','Clock3']:['deadline','doing','Срок сегодня','CalendarDays']
+ // A title or a project edit never resets a read status. A new deadline,
+ // the transition from today to overdue, or a new status version does.
+ const version=group==='deadline'?[t.id,t.due,t._versions?.due,kind]:completionKey(t)
+ const action=t.owner==='dot'?'editTask':'planDetail'
+ return {...signal(group,version,action,action==='editTask'?t.id:'task/'+t.id,t.title,symbol),kind,record:t.id,task:t,
+  get detail(){return group==='deadline'&&kind==='late'?reason+' · '+dueText(t.due,day).toLowerCase():reason}}
+}
 export function attention(state,ui,full=false){
- const day=today(state.settings)
- const time=clockTime(state.settings)
- const notifyDot=dotFilter(state,ui.health?.dotDoneSince||ui.dotDoneSince,ui.dotRead)
+ const day=today(state.settings),time=clockTime(state.settings)
+ const notifyDot=dotFilter(state,ui.health?.dotDoneSince||ui.dotDoneSince)
  const items=state.tasks.filter(t=>t.owner==='dot'?notifyDot(t):isAttention(t,day,time))
- const warnings=state.conflicts.filter(c=>!isDotConflict(state,c)).map(c=>btn('conflict',icon('TriangleAlert')+'Выбрать версию поля','notice',c.id))
- if(ui.calendar?.unread)warnings.push(btn('calChanges',icon('CalendarDays')+'Изменения расписания ПсковГУ · '+ui.calendar.unread,'notice'))
- if(ui.calendar?.conflicts?.length)warnings.push(btn('calConflicts',icon('TriangleAlert')+'Выбрать версию записи календаря','notice'))
+ const warnings=state.conflicts.filter(c=>!isDotConflict(state,c)).map(c=>
+  signal('conflict',c.id,'conflict',c.id,'Выбрать версию поля'))
+ const cal=ui.calendar
+ let summaries=[]
+ if(cal?.unread&&cal.recordsReady!==false){
+  const read=new Set(cal.records?.filter(r=>r.kind==='read').map(r=>r.sourceId))
+  summaries=(cal.changes||[]).filter(c=>!read.has(c.id)).map(scheduleNotice)
+  const changes=summaries.filter(r=>!ui.noticeRead?.has(r.key))
+  if(changes.length||!cal.changes)warnings.push({
+   ...signal('summary',changes.map(c=>c.value),'calChanges','','Изменения расписания ПсковГУ · '+(changes.length||cal.unread),'CalendarDays'),
+   changes
+  })
+ }
+ if(cal?.conflicts?.length)warnings.push(signal('calendar',cal.conflicts.map(c=>[c.id,c.versions]).sort(),
+  'calConflicts','','Выбрать версию записи календаря'))
  for(const issue of state.issues||[]){
   if(dotRecord(state,issue.kind,issue.id))continue
-  const target=({task:'editTask',project:'editProject',milestone:'editMilestone'})[issue.kind]
-  const record=[...state.tasks,...state.projects,...state.milestones].find(t=>t.id===issue.id)
-  warnings.push(btn(target||'go',icon('TriangleAlert')+esc((record?.title||'Связи')+' · '+issue.message),'notice',target?issue.id:'log'))
+  const target=['task','project','milestone'].includes(issue.kind)
+  const record=state[issue.kind+'s']?.find(t=>t.id===issue.id)
+  // The public journal projection can contain multiple distinct issues for
+  // one card and omits their internal issue codes.
+  const link=[issue.kind,issue.id,issue.code||issue.message,issue.target,record?.placement,record?.parentId,
+   record?.afterIds,record?.projectId,record?.activityId,record?.projectIds,record?.taskId]
+  warnings.push(signal('link',link,target?'planDetail':'go',target?issue.kind+'/'+issue.id:'log',(record?.title||'Связи')+' · '+issue.message))
  }
- if(ui.dot?.pending?.length)warnings.push(btn('go',icon('CircleCheck')+'Личные задачи от dot на подтверждении — '+ui.dot.pending.length,'notice','log'))
- if(ui.dot?.failed||ui.dot?.errors?.length)warnings.push(btn('go',icon('CircleAlert')+'Проверить обмен с dot','notice','log'))
- const rental=rentalStatus(ui.health)
- if(staleReport(ui.health))warnings.push(btn('go',icon('Clock3')+'Нет свежего отчёта исполнителя'+(rental?' · данные Clore.ai устарели':''),'notice','service'))
+ if(ui.dot?.pending?.length)warnings.push(signal('offer',ui.dot.pending.map(p=>p.key).sort(),'go','log',
+  'Личные задачи от dot на подтверждении — '+ui.dot.pending.length,'CircleCheck'))
+ if(ui.dot?.failed||ui.dot?.errors?.length)warnings.push(signal('exchange',[!!ui.dot.failed,ui.dot.errors?.map(e=>[e.key,e.message])],
+  'go','log','Проверить обмен с dot','CircleAlert'))
+ const rental=rentalStatus(ui.health),clore=ui.health?.clore
+ if(staleReport(ui.health))warnings.push(signal('report',[ui.health.id,ui.health.lastRunAt||ui.health.registeredAt],
+  'go','service','Нет свежего отчёта исполнителя'+(rental?' · данные Clore.ai устарели':''),'Clock3'))
  else if(rental)for(const reason of rental.alerts){
-  warnings.push(btn('go',icon('TriangleAlert')+'<span>Clore.ai · '+esc(reason)+'</span>','notice rental-alert','rental'))
+  const group=/^Средств /.test(reason)?'funds':/^(До конца периода|Проверьте продление)/.test(reason)?'term':
+   clore.error||!rental.orderId||reason.startsWith('Запас средств неизвестен')?'monitor':'rental'
+  warnings.push(signal(group,[ui.health.id,clore.orderId,reason,group==='term'?clore.endAt:null],
+   'go','rental','Clore.ai · '+reason))
  }
  const issues=serviceIssues(ui)
- if(ui.failed||issues.worker)warnings.push(btn('go',icon('CircleAlert')+'Ошибка сервиса','notice','service'))
- if(issues.copies)warnings.push(btn('serviceTab',icon('CircleAlert')+'Проверьте резервные копии','notice','backups'))
- if(ui.pushError)warnings.push(btn('serviceTab',icon('CircleAlert')+'Проверьте push-уведомления','notice','settings'))
- function taskNotice(t){
-  const [kind,reason,symbol]=t.owner==='dot'?
-   (t.status==='done'?['done','dot выполнил поручение','CheckCheck']:['wait','dot ждёт вашего ответа','MessagesSquare']):
-   t.status==='error'?['late','Ошибка','CircleAlert']:pastDue(t.due,day,time)?['late','Срок истёк · '+dueText(t.due,day).toLowerCase(),'Clock3']:['doing','Срок сегодня','CalendarDays']
-  const projects=full&&placementOf(t)?esc(scopeName(state,placementOf(t))):''
-  return btn('editTask','<span class="round '+kind+'">'+icon(symbol)+'</span><span class="eventbody"><strong>'+esc(t.title)+'</strong><small class="'+kind+'">'+esc(reason)+'</small>'+(projects?'<small>'+projects+'</small>':'')+'</span>'+icon('ChevronRight','sm'),'notice',t.id)
+ if(ui.failed||issues.worker)warnings.push(signal('service',[ui.failed,ui.health?.id,issues.worker],'go','service','Ошибка сервиса','CircleAlert'))
+ if(issues.copies)warnings.push(signal(ui.manualBackupError||ui.backupError||ui.backupWarnings?'copies':'backup',
+  [issues.backup,ui.manualBackupError||'',!!ui.backupError,ui.backupWarnings||0],
+  'serviceTab','backups','Проверьте резервные копии','CircleAlert'))
+ if(ui.pushError)warnings.push(signal('push',ui.pushError,'serviceTab','settings','Проверьте push-уведомления','CircleAlert'))
+ const tasks=items.map(t=>taskNotice(t,day,time))
+ const unread=row=>!ui.noticeRead?.has(row.key)&&!(row.group==='completion'&&ui.dotRead?.has(completionKey(row.task)))
+ const visible=ui.noticeLoading?[]:warnings.filter(unread),pending=ui.noticeLoading?[]:tasks.filter(unread)
+ let sorted
+ const checking=ui.booting||ui.noticeLoading||cal?.loading&&(!cal.scheduleReady||!cal.recordsReady)
+ const partial=ui.noticeError||cal?.recordsError||cal?.scheduleError
+ return {n:visible.length+pending.length,rental,checking,partial,all:[...warnings.filter(r=>!r.changes),...summaries,...tasks],
+  get rows(){
+   if(!sorted){
+    const byTask=new Map(pending.map(r=>[r.task,r]))
+    sorted=visible.concat(ordered([...byTask.keys()]).map(t=>byTask.get(t)))
+   }
+   return sorted
+  },
+  get html(){
+   let previous
+   const rows=this.rows.slice(0,full?Infinity:2)
+   return rows.map((r,i)=>{
+    const project=full&&r.task&&placementOf(r.task)?scopeName(state,placementOf(r.task)):''
+    const detail=r.detail
+    const {name,tone,symbol}=noticeCategory(r)
+    const heading=full&&previous!==name?'<h3 class="notice-category">'+name+'</h3>':''
+    previous=name
+    const content='<span class="round">'+icon(symbol)+'</span><span class="eventbody"><strong title="'+esc(r.title)+'">'+esc(r.title)+'</strong>'+
+     (detail?'<small class="notice-detail">'+esc(detail)+'</small>':'')+
+     (project?'<small class="notice-project">'+icon('Folder','sm')+'<span>'+esc(project)+'</span></small>':'')+'</span>'
+    return heading+'<div class="notice-row notice-'+tone+'">'+btn(r.action,content,'notice notice-open',r.value)+
+     ib('noticeRead','CheckCheck','Пометить как прочитанное · '+r.title,String(i),'regular notice-read')+'</div>'
+   }).join('')||empty(checking?'Проверяем уведомления…':partial?'Часть данных недоступна':'Нет непрочитанных уведомлений',
+    checking?'Clock3':partial?'CircleAlert':'CheckCheck')
+  }
  }
- // The header and Home use the count. Sort and format rows only on demand.
- return {n:warnings.length+items.length,rental,get html(){
-  const limit=full?Infinity:2
-  const lines=warnings.slice(0,limit)
-  const tasks=lines.length<limit?ordered(items).slice(0,limit-lines.length).map(taskNotice):[]
-  return lines.concat(tasks).join('')||empty('Всё в порядке','CheckCheck')
- }}
 }
 function home(state,ui,alerts){
- const important=alerts.n?plural(alerts.n,['уведомление','уведомления','уведомлений']):'Всё в порядке'
+ const important=alerts.n?plural(alerts.n,['уведомление','уведомления','уведомлений']):
+  alerts.checking?'Проверяем…':alerts.partial?'Неполные данные':'Всё в порядке'
  const headline=alerts.n?'Требует внимания':'Уведомления'
  const recent=state.events.slice(0,5)
  return '<div class="bento"><div class="home-day">'+calendarHome(state,ui)+
@@ -128,10 +208,10 @@ function logPage(state,ui){
   btn('agentHelp',icon('CircleHelp')+'Как работает '+esc(agent.name),'textlink',agentId)+'</div>'+
   exchangePanel(ui)+fixes.join('')+contents+'</section>'
 }
-export function dashboard(state,ui,{mainOnly=false}={}){
+export function dashboard(state,ui,{mainOnly=false,alerts}={}){
  if(ui.recovery)return '<main class="recovery"><header><h1>Состояние сервиса</h1></header><div class="warning">'+esc(ui.failed)+
  btn('refresh','Повторить','textlink')+btn('connect','Войти заново','textlink')+'</div><article>'+servicePage(state,ui)+'</article></main>'
- const alerts=attention(state,ui)
+ alerts??=attention(state,ui)
  const page=ui.page
  const action=({home:['create','Создать'],calendar:['calNew','Добавить дело'],plan:['create','Создать'],notes:['noteNew','Новая заметка'],finance:['financeRefresh','Обновить'],log:['addEvent','Добавить запись']})[page]||['refresh','Обновить']
  const content=ui.homeSelection?selectionPage(state,ui):
