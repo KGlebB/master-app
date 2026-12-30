@@ -104,11 +104,17 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
  const confirmed=id=>record('lesson_'+id)
  const task=id=>state().tasks.find(t=>t.id===id)
  let adapter,store,refreshing,minute=Math.floor(Date.now()/60000)
+ const savedChanges=()=>new Set(cal.records.filter(r=>r.kind==='read').map(r=>r.sourceId))
+ let pendingReads=new Set()
+ function setPendingReads(ids){
+  if(ids)pendingReads=new Set(ids)
+  const read=savedChanges()
+  cal.unread=cal.changes.filter(c=>!read.has(c.id)&&!pendingReads.has(c.id)).length
+ }
  function collect(){
   cal.records=store.records
   cal.conflicts=store.conflicts
-  const read=new Set(cal.records.filter(r=>r.kind==='read').map(r=>r.sourceId))
-  cal.unread=cal.changes.filter(c=>!read.has(c.id)).length
+  setPendingReads()
  }
  function announce(){
   cal.error=[cal.scheduleError,cal.recordsError].filter(Boolean).join(' ')
@@ -382,7 +388,7 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
     return btn('calOpen','<b>'+esc(kind)+'</b>'+(before?summary(before):'')+(after?summary(after):''),'cdlg-change',day)
    }).join('')
    return '<section><div class="title"><strong>'+esc(stamp(change.at,zone()))+'</strong>'+
-    (record(readId(change.id))?'<small>Прочитано</small>':action('calRead','Отметить прочитанным',change.id,'Check','textlink'))+'</div>'+items+'</section>'
+    (pendingReads.has(change.id)||record(readId(change.id))?'<small>Прочитано</small>':action('calRead','Отметить прочитанным',change.id,'Check','textlink'))+'</div>'+items+'</section>'
   }).join('')
   show('Изменения расписания',buttons(action('calOptions','Настроить расписание','','Settings','textlink'),
    revision?action('calChanges','Все изменения','','History','textlink'):'')+
@@ -531,12 +537,15 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
   calDone:toggleDone,calRepeat:repeat,calStop:stop,
   calLesson:showLesson,calConfirm:confirm,calKeep:showLesson,
   calChanges:changes,calOptions:sourceOptions,calConflicts:conflicts,
-  calRead:id=>guarded(async()=>{
+  calRead:id=>{
    const batch=cal.changes.filter(c=>c.id===id)
-   if(!await readChanges([id]))return
-   render();changes()
-   await ui.onScheduleRead?.(batch)
-  }),
+   if(!batch.length||pendingReads.has(id))return
+   if(ui.onScheduleRead?.(batch))return changes()
+   return guarded(async()=>{
+    if(!await readChanges([id]))return
+    render();changes()
+   })
+  },
   calCheck:checkSource,
   calSync:()=>guarded(async()=>{
    const disk=adapter
@@ -566,5 +575,5 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
   minute=now
   if(ui.homeSelection||['home','calendar'].includes(ui.page))render()
  }
- return {refresh,actions,backup,onMinute,readChanges}
+ return {refresh,actions,backup,onMinute,readChanges,savedChanges,setPendingReads}
 }

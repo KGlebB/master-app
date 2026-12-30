@@ -1,7 +1,7 @@
 #modal:has(#notice-center){
  background:linear-gradient(165deg,color-mix(in srgb,var(--light) 45%,transparent),transparent 30%),var(--raised)
 }
-#modal:has(#notice-center) .title{gap:var(--s8)}
+#modal:has(#notice-center) .title{gap:var(--s8);min-height:var(--h44);container-type:inline-size}
 #modal:has(#notice-center) .title h2{gap:var(--s12);letter-spacing:-.04em;font-weight:760}
 #modal:has(#notice-center) .title .ib{border-radius:var(--pill);background:var(--frost)}
 #modal:has(#notice-center) .title .ib:hover{background:var(--light)}
@@ -97,6 +97,42 @@ button.notice-history>.glyph{align-self:center;color:var(--muted)}
 #notice-center .notice-error:empty{display:none}
 #notice-center .empty{background:var(--frost);border-radius:var(--r12);text-align:center;padding:var(--s12)}
 #notice-center .empty .glyph{color:var(--blue)}
+.notice-feedback{
+ flex:none;display:flex;align-items:center;margin-inline-start:auto;
+ font-size:var(--fs12);font-weight:680;white-space:nowrap;font-variant-numeric:tabular-nums;
+ border-radius:var(--pill);background:var(--frost);color:var(--blue)
+}
+body>.notice-feedback{
+ position:fixed;right:max(var(--s16),env(safe-area-inset-right));
+ bottom:calc(var(--dock-h) + var(--s16));z-index:30;
+ background:var(--porcelain);box-shadow:inset 0 0 0 1px var(--border),var(--shadow)
+}
+body>.notice-feedback[data-failed="0"]{pointer-events:none}
+body:has(#toasts:not(:empty))>.notice-feedback{bottom:calc(var(--dock-h) + var(--h56) + var(--s16))}
+.notice-feedback[data-pending] button,.notice-feedback[data-failed="0"]>[role=status]{
+ display:flex;align-items:center;justify-content:center;gap:var(--s8);padding-inline:var(--s12);
+ min-height:var(--h44);min-width:var(--h44);border-radius:var(--pill)
+}
+.notice-feedback b{
+ display:grid;place-items:center;min-width:var(--s24);min-height:var(--s24);
+ background:var(--light);border-radius:var(--pill);padding-inline:var(--s4)
+}
+.notice-feedback button{color:var(--danger);background:var(--danger-soft)}
+.notice-feedback button b{background:var(--surface)}
+.notice-feedback button:is(:hover,:focus-visible){color:var(--danger);box-shadow:inset 0 0 0 1px currentColor}
+.notice-feedback:not([data-failed="0"])>[role=status]{position:absolute;clip-path:inset(50%);overflow:hidden;width:0;height:0}
+@container (max-width:438px){
+ .title .notice-feedback :is(button,[role=status])>span{position:absolute;clip-path:inset(50%);overflow:hidden;width:0;height:0}
+ .title .notice-feedback[data-pending]>:is(button,[role=status]){gap:var(--s4);padding-inline:var(--s8)}
+}
+@container (max-width:360px){
+ #modal:has(#notice-center) .title h2{font-size:var(--fs16)}
+ .title:has(.notice-feedback) .notice-bell{display:none}
+}
+@media(prefers-reduced-motion:no-preference){
+ .notice-feedback [role=status] .glyph{animation:notice-send 1.6s linear infinite}
+}
+@keyframes notice-send{to{transform:rotate(360deg)}}
 @media(max-width:420px){
  #modal:has(#notice-center){padding:var(--s12)}
  #modal:has(#notice-center) .title h2{gap:var(--s8)}

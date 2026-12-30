@@ -1,3 +1,5 @@
+import {noticeFeedback} from './notice-feedback.mjs'
+import {noticeOutbox} from './notice-outbox.mjs'
 import {completionKey,dotNotice,verifiedCompletions} from './lib/assignment-notices.mjs'
 import {NoticeStore} from './lib/notice-store.mjs'
 import {attention,taskNotice,scheduleNotice,staleReport,noticeCategory} from './views.mjs'
@@ -72,15 +74,20 @@ function historyRow(row,state,ui){
  return action?btn(action,body+icon('ChevronRight','sm'),'notice-history',row.target):'<div class="notice-history">'+body+'</div>'
 }
 
-export function noticeController({ui,state,adapter,modal,show,render,calendar,guarded,toast}){
- let store,disk,syncing,revision=0,queue=Promise.resolve(),writing=false,ready=false
+export function noticeController({ui,state,adapter,modal,show,render,calendar}){
+ let store,disk,syncing,revision=0,queue=Promise.resolve(),outbox,displayed,ready=false
  let tab='new',rows=[],seen=new Set(),history=[],cursor=0
- const pendingSchedule=new Map()
+ const feedback=noticeFeedback(modal,()=>outbox?.retry())
+ globalThis.window?.addEventListener('online',()=>outbox?.retry())
+ globalThis.window?.addEventListener('pagehide',()=>void outbox?.flush())
+ globalThis.document?.addEventListener('visibilitychange',()=>{
+  if(document.hidden)void outbox?.flush()
+ })
  ui.noticeRead=new Set()
  const allowed=()=>disk===adapter()&&!ui.ending&&!ui.recovery&&!ui.booting
  const center=()=>modal.open&&modal.querySelector('#notice-center')
  const current=()=>attention(state(),ui,true)
- const update=()=>render({background:true,alertsOnly:ui.page!=='home'&&!ui.homeSelection})
+ const update=()=>render({background:true,alertsOnly:!['home','calendar'].includes(ui.page)&&!ui.homeSelection})
  const enqueue=action=>{
   const next=queue.then(action)
   queue=next.catch(()=>{})
@@ -111,10 +118,11 @@ export function noticeController({ui,state,adapter,modal,show,render,calendar,gu
    if(focused?.dataset.act==='noticeTab')tabs.querySelector('[aria-pressed=true]').focus({preventScroll:true})
   }
   root.querySelector('.notice-error').innerHTML=warning()
-  if(tab!=='new')return
+  if(tab!=='new'){displayed=null;return}
   rows=alerts.rows
   const html=alerts.html
-  if(feed.innerHTML===html)return
+  if(displayed?.feed===feed&&displayed.html===html)return
+  displayed={feed,html}
   feed.innerHTML=html
   if(before>=0||index!=null){
    const active=rows.findIndex(r=>r.key===previous?.key)
@@ -130,7 +138,11 @@ export function noticeController({ui,state,adapter,modal,show,render,calendar,gu
   const root=center(),token=++cursor,account=store
   if(!root)return
   const feed=root.querySelector('.notice-feed')
-  if(reset){history=[];seen=new Set();feed.scrollTop=0}
+  if(reset){
+   history=[...outbox.jobs.values()].reverse().map(row=>({...row,id:row.token,target:row.value}))
+   seen=new Set()
+   feed.scrollTop=0
+  }
   const focused=feed.contains(document.activeElement)
   const showHistory=extra=>{
    let previous
@@ -145,7 +157,7 @@ export function noticeController({ui,state,adapter,modal,show,render,calendar,gu
   try{
    await syncing
    if(!ready||account!==store)throw Error()
-   const result=await account.page(seen)
+   const result=await enqueue(()=>account.page(seen))
    if(!allowed()||root!==center()||tab!=='read'||token!==cursor)return
    for(const row of result.items)if(!seen.has(row.id)){seen.add(row.id);history.push(row)}
    showHistory(result.more?btn('noticeMore','Показать ещё','more'):
@@ -156,21 +168,41 @@ export function noticeController({ui,state,adapter,modal,show,render,calendar,gu
   }
   if(focused)(feed.querySelector('.more')||feed).focus({preventScroll:true})
  }
+ function withPending(read){
+  for(const row of outbox.jobs.values()){
+   read.add(row.key)
+   if(row.dotKey)ui.dotRead.add(row.dotKey)
+  }
+  return read
+ }
+ function pendingCalendar(){
+  calendar?.setPendingReads([...outbox.jobs.values()].filter(r=>r.group==='schedule').map(r=>r.value))
+ }
+ function committed(complete){
+  for(const {row,receipt} of complete){
+   const entry=history.find(item=>item.token===row.token)
+   if(entry){
+    Object.assign(entry,receipt)
+    seen.add(receipt.id)
+   }
+  }
+  if(complete.some(({row})=>row.group==='schedule'))pendingCalendar()
+ }
  function projectRead(signals,read){
-  ui.noticeRead=read
+  ui.noticeRead=withPending(read)
   for(const row of signals)if(row.group==='completion'&&read.has(row.key))ui.dotRead.add(completionKey(row.task))
  }
  function observe(alerts){
-  if(!store||!allowed()||writing)return
+  if(!store||!allowed())return
   if(center())display(current())
   if(!store.size||!ready)return
   const turn=++revision
-  const valid=()=>turn===revision&&allowed()&&!writing
+  const valid=()=>turn===revision&&allowed()
   enqueue(async()=>{
    if(!valid())return
    const read=await store.reads(alerts.all)
    if(!valid())return
-   if(!same(read,ui.noticeRead)){
+   if(!same(withPending(read),ui.noticeRead)){
     projectRead(alerts.all,read)
     update()
     return
@@ -189,7 +221,9 @@ export function noticeController({ui,state,adapter,modal,show,render,calendar,gu
   revision++
   cursor++
   syncing=null
-  pendingSchedule.clear()
+  outbox?.dispose()
+  queue=Promise.resolve()
+  displayed=null
   rows=[]
   history=[]
   seen.clear()
@@ -197,6 +231,8 @@ export function noticeController({ui,state,adapter,modal,show,render,calendar,gu
   disk=adapter()
   const account=new NoticeStore(disk,{allowed:()=>account===store&&allowed()})
   store=account
+  outbox=noticeOutbox({session:ui.sessionId,store:account,calendar,valid:()=>account===store&&allowed(),
+   enqueue,feedback,committed})
   ready=false
   ui.noticeRead=new Set()
   ui.noticeError=''
@@ -209,6 +245,12 @@ export function noticeController({ui,state,adapter,modal,show,render,calendar,gu
   const account=store
   syncing=enqueue(async()=>{
    if(!allowed()||account!==store)return
+   if(!ready){
+    await outbox.resume()
+    if(!allowed()||account!==store)return
+    pendingCalendar()
+    withPending(ui.noticeRead)
+   }
    await account.refresh()
    if(!ready)await migrate(account)
    if(!allowed()||account!==store)return
@@ -218,11 +260,6 @@ export function noticeController({ui,state,adapter,modal,show,render,calendar,gu
     projectRead(signals,read)
    }
    ready=true
-   for(const row of pendingSchedule.values()){
-    await account.mark(row)
-    if(account!==store)return
-    pendingSchedule.delete(row.key)
-   }
    ui.noticeError=''
   }).catch(()=>{if(account===store)warn()}).finally(()=>{
    if(account!==store)return
@@ -233,41 +270,27 @@ export function noticeController({ui,state,adapter,modal,show,render,calendar,gu
   })
   return syncing
  }
- async function mark(batch,account=store){
-  await syncing
-  if(!ready||!allowed()||account!==store)throw Error('Не удалось получить отметки.')
-  await enqueue(async()=>{
-   for(const row of batch){
-    await account.mark(row)
-    if(!allowed()||account!==store)return
-    pendingSchedule.delete(row.key)
-    ui.noticeRead.add(row.key)
-    if(row.group==='completion')ui.dotRead.add(completionKey(row.task))
-   }
-  })
+ function submit(batch,index){
+  if(!outbox||!allowed()||!batch.length)return false
+  revision++
+  // Snapshot only what the user saw. A later sync may replace the task
+  // or introduce more schedule changes before this batch leaves the tab.
+  outbox.add(batch.map(({key,group,title,detail,value,record,task})=>({
+   key,group,title,detail:detail||'',value:value||'',record:record||'',
+   dotKey:group==='completion'?completionKey(task):''
+  })))
+  withPending(ui.noticeRead)
+  if(batch.some(row=>row.group==='schedule'))pendingCalendar()
+  if(index!=null)display(current(),index)
+  update()
+  return true
  }
  function openedDot(task){
   if(!dotNotice(task)||task.status!=='done'||!allowed()||ui.dotRead.has(completionKey(task)))return
   const row=taskNotice(task)
-  if(!current().all.some(r=>r.key===row.key))return
-  // Opening the result immediately removes it from the work list. A failed
-  // confirmation restores the row, including when the dialog already closed.
-  const key=completionKey(task),account=store
-  ui.dotRead.add(key)
-  update()
-  mark([row]).catch(()=>{
-   if(!allowed()||account!==store)return
-   ui.dotRead.delete(key)
-   update()
-   toast('Не удалось сохранить отметку о прочтении.')
-  })
+  if(current().all.some(r=>r.key===row.key))submit([row])
  }
- async function saveSchedule(batch){
-  const account=store
-  for(const row of batch)pendingSchedule.set(row.key,row)
-  try{await mark(batch,account)}catch{if(account===store)warn()}
- }
- ui.onScheduleRead=changes=>saveSchedule(changes.map(scheduleNotice))
+ ui.onScheduleRead=changes=>submit(changes.map(scheduleNotice))
  const actions={
   alerts:()=>{
    tab='new'
@@ -285,31 +308,11 @@ export function noticeController({ui,state,adapter,modal,show,render,calendar,gu
   },
   noticeMore:()=>void older(),
   noticeRetry:()=>void refresh().then(()=>{if(tab==='read'&&center())void older(true)}),
-  noticeRead:value=>guarded(async()=>{
-   const index=Number(value),row=rows[index],account=store
-   if(!row||tab!=='new'||!allowed()||!center())return
-   writing=true
-   try{
-    await syncing
-    if(!ready||account!==store)throw Error()
-    if(row.changes){
-     // Only the IDs from this exact click, even if another sync completes.
-     try{
-      if(!row.changes.length||await calendar.readChanges(row.changes.map(c=>c.value))===false)throw Error()
-     }finally{
-      if(account===store&&allowed()){
-       const saved=new Set(ui.calendar.records.filter(r=>r.kind==='read').map(r=>r.sourceId))
-       await saveSchedule(row.changes.filter(c=>saved.has(c.value)))
-      }
-     }
-    }else await mark([row],account)
-   }catch{
-    if(allowed())throw Error('Отметка о прочтении не подтверждена. Повторите попытку.')
-   }finally{
-    writing=false
-    if(allowed()){display(current(),index);update()}
-   }
-  })
+  noticeRead:value=>{
+   const index=Number(value),row=rows[index]
+   if(!row||tab!=='new'||!center())return
+   submit(row.changes||[row],index)
+  }
  }
  return {actions,start,refresh,observe,openedDot}
 }
