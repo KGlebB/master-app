@@ -1,4 +1,4 @@
-import {btn,esc,icon,ib,link,badge,dot,options,statuses,today,dueText,empty,ordered,priorityFlag} from './components.mjs'
+import {btn,esc,icon,ib,link,badge,dot,options,statuses,today,dueText,empty,ordered,priorityFlag,progressMeter,taskPercent} from './components.mjs'
 import {byTitle,byMilestoneDate,duration,matchesFilter,milestoneNotice,projectGroups,scopeName} from './lib/planning.mjs'
 import {projectOf,placementOf} from './lib/relations.mjs'
 import {calendarStats,zoned} from './lib/calendar-time.mjs'
@@ -93,21 +93,78 @@ function catalogue(state,ui,links,task,filters){
   (list.length?columns+list.join(''):empty('Нет записей по выбранным условиям',spec.icon))+'</section>'
 }
 
+// Build the hierarchy before grouping its roots by milestone. A date changes
+// membership, never parentage. A parent outside the selection leaves a root.
+function taskBranches(rows,render,ancestor){
+ const branches=new Map(),children=ancestor?.children||new Map()
+ const seen=new Set(ancestor?[ancestor.id]:[])
+ function kidsOf(id){
+  const kids=children.get(id)?.filter(t=>!seen.has(t.id))||[]
+  return ancestor&&kids.length>1?ordered(kids):kids
+ }
+ function branch(root){
+  if(seen.has(root.id))return
+  const html=[],stack=[{row:root,depth:0}]
+  while(stack.length){
+   const {row,depth}=stack.pop()
+   if(!row){html.push('</ul></li>');continue}
+   if(seen.has(row.id))continue
+   seen.add(row.id)
+   html.push('<li class="plan-node" data-task-id="'+esc(row.id)+'" data-depth="'+depth+'">',render(row,depth>0))
+   const kids=kidsOf(row.id)
+   if(!kids.length){html.push('</li>');continue}
+   html.push('<ul class="plan-children" role="list">')
+   stack.push({})
+   for(let i=kids.length-1;i>=0;i--)stack.push({row:kids[i],depth:depth+1})
+  }
+  branches.set(root,html.join(''))
+ }
+ if(ancestor){
+  for(const t of rows)branch(t)
+ }else{
+  const byId=new Map(rows.map(t=>[t.id,t]))
+  for(const t of byId.values()){
+   if(!children.has(t.parentId))children.set(t.parentId,[])
+   children.get(t.parentId).push(t)
+  }
+  for(const t of byId.values())if(!byId.has(t.parentId))branch(t)
+  // A bad merge can leave a cycle with no root. Break a single edge in it.
+  for(let t of byId.values())if(!seen.has(t.id)){
+   const path=new Set()
+   while(!path.has(t.id)){path.add(t.id);t=byId.get(t.parentId)}
+   branch(t)
+  }
+ }
+ return branches
+}
+function taskTree(branches,roots=[...branches.keys()]){
+ return roots.length?'<ul class="plan-task-tree" role="list">'+roots.map(t=>branches.get(t)).join('')+'</ul>':''
+}
 function projectPage(p,{state,links,task}){
  const activity=byId(state.activities,p.activityId)
  const members=links.projectTasks.get(p.id)||[]
- const {groups,unassigned}=projectGroups(ordered(members),links.projectMilestones.get(p.id)||[],links)
+ const branches=taskBranches(ordered(members),(t,nested)=>{
+  const m=links.byTask.get(t.id)
+  if(!nested||m===links.byTask.get(t.parentId))return task(t,nested)
+  const stage=m?detailLink('milestone',m.id,icon('Diamond','sm')+'Веха · '+esc(m.title),'plan-node-stage'):
+   '<span class="plan-node-stage">'+icon('Inbox','sm')+'Без вехи</span>'
+  return task(t,nested)+stage
+ })
+ const {groups,unassigned}=projectGroups([...branches.keys()],links.projectMilestones.get(p.id)||[],links)
+ const count=members.filter(t=>!links.byTask.has(t.id)).length
  const facts=summary(fact('Деятельность',activity?esc(activity.title):p.activityId?'Связь недоступна':'Без привязки')+
   fact('Этап',esc(p.stage||'Не указан'))+(p.archived?'':fact('Выполнено',progress(members))))
  const archiveTasks=ordered(state.tasks.filter(t=>projectOf(t)===p.id&&(p.archived||t.archived)))
  const archiveMilestones=state.milestones.filter(m=>m.projectId===p.id&&(p.archived||m.archived)).sort(byMilestoneDate)
  const archive=archiveTasks.length||archiveMilestones.length?group(p.archived?'Связанные записи':'Архив',
-  archiveMilestones.map(m=>related('milestone',m)).join('')+archiveTasks.map(t=>related('task',t)).join('')):''
+  archiveMilestones.map(m=>related('milestone',m)).join('')+taskTree(taskBranches(archiveTasks,t=>related('task',t)))):''
  if(p.archived)return {facts,body:archive||group('Архив',quiet('Нет связанных записей.'),'','Archive')}
- const body=groups.map(({milestone:m,tasks})=>'<div class="plan-stage">'+milestoneRow(m,links,state.settings)+tasks.map(task).join('')+'</div>').join('')
+ const nestedOnly=quiet('Подзадачи показаны у родительских задач.')
+ const body=groups.map(({milestone:m,tasks})=>'<div class="plan-stage">'+milestoneRow(m,links,state.settings)+
+  (taskTree(branches,tasks)||(links.members.has(m.id)?nestedOnly:''))+'</div>').join('')
  return {facts,actions:tool('addTask','Новая задача','Plus','p:'+p.id,'outline'),
   body:group('Вехи проекта',body||quiet('У проекта пока нет вех.'),tool('addMilestone','Веха','Plus',p.id),'Diamond','purple')+
-   group('Без вехи',unassigned.map(task).join('')||quiet('Нет задач без вехи.'),badge(unassigned.length),'Inbox')+archive}
+   group('Без вехи',taskTree(branches,unassigned)||(count?nestedOnly:quiet('Нет задач без вехи.')),badge(count),'Inbox')+archive}
 }
 
 function milestonePage(m,{state,links,task}){
@@ -117,7 +174,7 @@ function milestonePage(m,{state,links,task}){
   fact('Достижение',m.achievedAt?achievedText(m,state.settings):'В работе')+fact('Выполнено',progress(tasks)))
  const actions=m.archived||project?.archived?'':tool('achieve',m.achievedAt?'Вернуть в работу':'Отметить достижение',m.achievedAt?'Undo2':'CheckCheck',m.id,'outline')
  const note=project?.archived?'Проект в архиве. Распределение задач приостановлено.':milestoneNotice(m,links)
- return {facts,actions,body:group('Задачи вехи',hint(note)+(tasks.map(task).join('')||quiet('Нет задач с подходящим сроком.')),badge(tasks.length))}
+ return {facts,actions,body:group('Задачи вехи',hint(note)+(taskTree(taskBranches(tasks,task))||quiet('Нет задач с подходящим сроком.')),badge(tasks.length))}
 }
 
 function tracking(t,calendar,zone){
@@ -141,17 +198,23 @@ function tracking(t,calendar,zone){
 function taskPage(t,{state,ui,links,task}){
  const all=state.tasks.filter(s=>s.owner==='me'),parent=byId(all,t.parentId)
  const project=byId(state.projects,projectOf(t)),m=links.byTask.get(t.id)
- const children=ordered(all.filter(s=>s.parentId===t.id))
+ const direct=ordered(links.index.children.get(t.id)||[])
+ const children=taskTree(taskBranches(direct,(row,nested)=>{
+  // Preserve the standard project and milestone labels across scope changes.
+  const sameScope=placementOf(row)===placementOf(links.index.tasks.get(row.parentId))
+  return task(row,nested&&sameScope&&links.byTask.get(row.id)===links.byTask.get(row.parentId))
+ },{id:t.id,children:links.index.children}))
  const blockers=ordered(all.filter(s=>t.afterIds?.includes(s.id)))
  const successors=ordered(all.filter(s=>s.afterIds?.includes(t.id)))
  const facts=summary(fact('Статус','<span class="plan-status s-'+t.status+'">'+statuses[t.status]+'</span>')+fact('Срок',tool('due',fullDate(t.due),'CalendarDays',t.id))+
+  fact('Выполнено',btn('taskProgress',progressMeter(t)+icon('Pencil','sm'),'progress-edit',t.id,'Изменить процент выполнения · '+taskPercent(t)+'%'))+
   fact('Приоритет',priorityFlag(t))+fact(project?'Проект':'Привязка',project?related('project',project):esc(scopeName(state,placementOf(t))))+
   fact('Веха',m?related('milestone',m):esc(links.reasons.get(t.id)))+
   (t.parentId?fact('Родительская задача',related('task',parent)):''))
  const deps=blockers.map(task).join('')+(successors.length?'<h4>Зависят от этой задачи</h4>'+successors.map(task).join(''):'')
  const actions=tool('toggle',t.status==='done'?'Открыть повторно':'Завершить',t.status==='done'?'Undo2':'Check',t.id,'outline')+
   tool('history','История','History',t.id)
- return {facts,actions,body:group('Подзадачи',children.map(task).join('')||quiet('Нет подзадач.'),t.archived?'':tool('addChild','Подзадача','Plus',t.id))+
+ return {facts,actions,body:group('Подзадачи',children||quiet('Нет подзадач.'),t.archived?'':tool('addChild','Подзадача','Plus',t.id))+
   group('Предшественники',deps||quiet('Нет зависимостей.'),'','GitBranch','purple')+tracking(t,ui.calendar,state.settings.timeZone)}
 }
 

@@ -1,4 +1,4 @@
-import {switcher,esc,icon,btn,ib,options,priorityFlag,agents,statuses,assignmentStatuses,dateTime,ordered,today,dueText,empty,dot,badge} from './components.mjs'
+import {switcher,esc,icon,btn,ib,options,priorityFlag,progressMeter,agents,statuses,assignmentStatuses,dateTime,ordered,today,dueText,empty,dot,badge} from './components.mjs'
 import {dueDay,dueLater,pastDue,clockTime} from './lib/schedule.mjs'
 import {assignmentHistory} from './assignment-history.mjs'
 import {placementOf,projectOf} from './lib/relations.mjs'
@@ -79,6 +79,7 @@ export function taskRow(t,state,showOwner=false,tree=false,links,details=false){
  const name=project?.title||(placement.startsWith('a:')&&index?.activities.get(placement.slice(2))?.title)||scopeName(state,placement)
  const names=[area?.title,name].filter(Boolean)
  const info=[
+  (t.progress!=null||done)&&progressMeter(t),
   !tree&&meta((project?dot(project):'')+esc(names.join(' · '))),
   parent&&(!tree||tree==='root')&&meta(icon('CornerDownRight','sm')+esc(parent.title)),
   t.status!=='todo'&&meta(statuses[t.status]),
@@ -234,7 +235,8 @@ export function planning(state,ui){
   ui.planDetail?ui.planDetail.kind+'s':ui.view||'dates','Планирование','switcher plan-views')
  if(ui.planDetail||['projects','milestones','tasks'].includes(ui.view)){
   const grouped=ui.planDetail&&ui.planDetail.kind!=='task'
-  return '<div class="planner">'+view+planPage(state,ui,links,t=>taskRow(t,state,false,grouped?'root':false,links,true),filters)+'</div>'
+  const row=(t,nested)=>taskRow(t,state,false,nested===true?'child':grouped?'root':false,links,true)
+  return '<div class="planner">'+view+planPage(state,ui,links,row,filters)+'</div>'
  }
  const day=today(state.settings),rows=planRows(state,ui,day),tree=ui.view==='tree'
  const controls=view+'<div class="plan-controls">'+

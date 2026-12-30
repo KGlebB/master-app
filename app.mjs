@@ -6,7 +6,8 @@ import {assignmentReasons} from './home.mjs'
 import {taskPickers,mountTaskPickers} from './task-picker.mjs'
 import {historyActions} from './assignment-history.mjs'
 import {noticeController} from './notice-controller.mjs'
-import {priorityControl,mountPriority,priorityPatch,dateFields,mountDateFields,updateDue,taskPatch} from './task-fields.mjs'
+import {priorityControl,mountPriority,priorityPatch,dateFields,mountDateFields,updateDue,taskPatch,
+ progressControl,mountProgress,progressPatch} from './task-fields.mjs'
 import {combineDue,priorityValue} from './lib/schedule.mjs'
 import {utc,zoned} from './lib/calendar-time.mjs'
 import {latestReport} from './lib/dot-entry.mjs'
@@ -289,7 +290,8 @@ function editTask(t={},preset='me',scope=selectedScope(),parentId=''){
     reportInfo(r,t.status==='done')+(r?'<p class="notes">'+esc(r.title)+'</p><small>Отчёт · '+dateTime(r.at)+'</small>':'<p>Пока нет отчёта</p>')+
     btn('addReport',icon('Plus','sm')+'Добавить отчёт','textlink',key)+'</div>':'<p>Передайте поручение в диалоге с '+esc(agent.name)+'. Здесь ведётся учёт работы.</p>'):'')+
   '<div class="task-schedule">'+select('status','Статус',agent?assignmentStatuses:statuses,t.status)+
-  dateFields(t,agent?'Срок (необязательно)':'Срок',db.state.settings)+'</div>'+priorityControl(t.priority)+
+  dateFields(t,agent?'Срок (необязательно)':'Срок',db.state.settings)+'</div>'+
+  (agent?'':progressControl(t))+priorityControl(t.priority)+
   (agent?'':relationships(t,key,placement,t.id?t.parentId:parentId))+
   moreFields(t)+(t.id?'<div class="boxid">ID '+esc(t.id)+' '+link(t.url)+'</div>'+btn('history',icon('History','sm')+'История','textlink',t.id):''),
   saveForm('task',key,t.id?t:undefined,(d,a)=>({...taskPatch(d,t),...(!t.id?{owner}:{}),...(agent?{}:{afterIds:a.getAll('afterIds').sort()})})),
@@ -298,7 +300,10 @@ function editTask(t={},preset='me',scope=selectedScope(),parentId=''){
  const form=modal.querySelector('form')
  mountDateFields(form,t,db.state.settings)
  mountPriority(form)
- if(!agent)mountTaskPickers(form,db.state,t,key,t.id?t.parentId:parentId)
+ if(!agent){
+  mountProgress(form,t)
+  mountTaskPickers(form,db.state,t,key,t.id?t.parentId:parentId)
+ }
 }
 function editProject(p={},area=''){
  const activityId=p.id?p.activityId:area||(selectedScope().startsWith('a:')?selectedScope().slice(2):'')
@@ -380,6 +385,7 @@ function openEvent(e){
  show('Запись журнала','<h3>'+esc(eventTitle(e,t))+'</h3><p class="notes">'+esc(e.notes)+'</p><p>Автор — '+authorName(e.author)+'<br>Событие — '+dateTime(e.at)+'<br>Записано — '+dateTime(e.recordedAt)+'</p>'+
  (e.changes?.due!==undefined?'<p>Срок — '+esc(e.changes.due?.replace('T',' ')||'без срока')+'</p>':'')+
  (e.changes?.priority!==undefined?'<p>Приоритет — '+priorityValue(e.changes.priority)+' из 10</p>':'')+
+ (e.changes?.progress!==undefined?'<p>Выполнено — '+e.changes.progress+'%</p>':'')+
  (e.changes?.status?'<p>Статус — '+(agents[t?.owner]?assignmentStatuses:statuses)[e.changes.status]+'</p>':'')+
  (e.kind==='report'?reportInfo(e,false,Date.parse(e.at)):'')+
  (e.kind==='milestone'?btn('editMilestone',icon('Diamond')+'Открыть веху','textlink',e.recordId):'')+
@@ -625,7 +631,7 @@ function conflict(v){
  const c=db.state.conflicts.find(item=>item.id===v)
  if(!c)throw Error('Конфликт уже разрешён.')
  const name=fieldName(c.field)
- const value=x=>Array.isArray(x)?x.map(i=>c.field==='projectIds'?project(i)?.title||i:task(i)?.title||i).join(', '):
+ const value=x=>c.field==='progress'?x+'%':Array.isArray(x)?x.map(i=>c.field==='projectIds'?project(i)?.title||i:task(i)?.title||i).join(', '):
   c.field==='due'?x.replace('T',' '):c.field==='placement'?scopeName(db.state,x):c.field==='activityId'?record('activity',x)?.title:c.field==='projectId'?project(x)?.title:c.field==='parentId'?task(x)?.title:(typeof x==='boolean'?x?'Да':'Нет':({status:statuses,priority:priorities,owner:owners})[c.field]?.[x]||x)
  show('Выберите версию','<h3>'+esc(record(c.kind,c.recordId)?.title||'Настройки')+'</h3><p>'+esc(name)+'</p>'+
  c.values.map((x,i)=>'<label class="choice"><input required type="radio" name="choice" value="'+i+'">'+esc(value(x)||'Пустое значение')+'</label>').join(''),
@@ -745,7 +751,19 @@ const actions={
   render()
   toast(ui.quickLogin?'Быстрый вход включён на этом устройстве':'Быстрый вход выключен')
  },
- toggle:v=>quick('task',task(v),{status:task(v).status==='done'?'todo':'done'}),
+ toggle:v=>{
+  const t=task(v)
+  const reopen=t.owner==='me'&&t.progress===100?{status:'todo',progress:0}:
+   {status:t.owner==='me'&&t.progress?'doing':'todo'}
+  return quick('task',t,t.status==='done'?reopen:{status:'done'})
+ },
+ taskProgress:v=>{
+  const t=task(v)
+  if(t?.owner!=='me')return
+  show('Выполнение задачи','<p class="notes">'+esc(t.title)+'</p>'+progressControl(t)+
+   '<small>При 100% задача будет завершена.</small>',saveForm('task',v,t,d=>progressPatch(d.progress,t)))
+  mountProgress(modal.querySelector('form'),t)
+ },
  archive:v=>{const [kind,key]=v.split('/'),item=record(kind,key);quick(kind,item,{archived:!item.archived})},
  flag:v=>{
   const t=task(v)

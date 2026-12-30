@@ -23,6 +23,13 @@ export function switcher(action,items,selected,label,variant){
 }
 export const statuses={todo:'К выполнению',doing:'В работе',waiting:'Ожидание',done:'Завершена',error:'Ошибка'}
 export const assignmentStatuses={...statuses,done:'Завершено'}
+// Completion is authoritative on old tasks too. Preserve partial progress for reopening.
+export const taskPercent=t=>t.status==='done'?100:t.progress??0
+export function progressMeter(t){
+ const n=taskPercent(t)
+ return '<span class="task-percent'+(n===100?' complete':'')+'" style="--part:'+n+'%" title="Выполнено '+n+'%">'+
+  '<i aria-hidden="true"></i>'+n+'%</span>'
+}
 export function priorityFlag(t){
  const n=priorityValue(t.priority)
  return btn('flag','<span style="--flag:'+priorityColor(n)+'">'+icon('Flag','sm')+'<b>'+n+'</b></span>','flag',t.id,'Приоритет — '+n+' из 10 · '+t.title)
@@ -65,4 +72,4 @@ export const title=(s,right='')=>'<div class="title"><h2>'+s+'</h2>'+right+'</di
 export const badge=n=>'<span class="badge">'+n+'</span>'
 export const plural=(n,forms)=>forms[n%100>=11&&n%100<=14?2:n%10===1?0:n%10>=2&&n%10<=4?1:2]
 export const tileTitle=label=>'<span class="tile-title">'+label+'<span class="jump">'+icon('ArrowUpRight')+'</span></span>'
-export const fieldName=field=>({title:'Название',due:'Срок',owner:'Исполнитель',priority:'Приоритет',notes:'Описание',projectIds:'Проекты',placement:'Привязка',activityId:'Деятельность',projectId:'Проект',parentId:'Родитель',afterIds:'Блокирующие задачи',taskIds:'Задачи вехи',achievedAt:'Дата достижения',status:'Статус',url:'Ссылка',archived:'Архив',stage:'Этап',timeZone:'Часовой пояс'})[field]||field
+export const fieldName=field=>({title:'Название',due:'Срок',owner:'Исполнитель',priority:'Приоритет',progress:'Прогресс',notes:'Описание',projectIds:'Проекты',placement:'Привязка',activityId:'Деятельность',projectId:'Проект',parentId:'Родитель',afterIds:'Блокирующие задачи',taskIds:'Задачи вехи',achievedAt:'Дата достижения',status:'Статус',url:'Ссылка',archived:'Архив',stage:'Этап',timeZone:'Часовой пояс'})[field]||field

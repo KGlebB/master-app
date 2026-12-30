@@ -1,4 +1,4 @@
-import {esc,icon,btn,today} from './components.mjs'
+import {esc,icon,btn,today,taskPercent} from './components.mjs'
 import {clockTime,combineDue,dueDay,dueTime,priorityColor,priorityValue} from './lib/schedule.mjs'
 import {deadlineTone} from './planning.mjs'
 
@@ -28,6 +28,55 @@ export function mountPriority(form){
 export function priorityPatch(value,task){
  const n=Number(value)
  return task.id&&n===priorityValue(task.priority)?task.priority:n
+}
+export function progressControl(task){
+ const n=taskPercent(task)
+ return '<div class="progress-picker" style="--part:'+n+'%">'+
+  '<label for="task-progress">Выполнено</label>'+
+  '<input id="progress-slider" type="range" aria-label="Процент выполнения" min="0" max="100" step="1" value="'+n+'">'+
+  '<div class="progress-value"><input id="task-progress" aria-label="Выполнено, %" type="number" inputmode="numeric" name="progress" required min="0" max="100" step="1" value="'+n+'"><span>%</span></div>'+
+  '</div>'
+}
+export function progressPatch(value,task,status=task.status||'todo'){
+ const n=Number(value)
+ if(value===''||!Number.isInteger(n)||n<0||n>100)throw Error('Укажите целое число от 0 до 100.')
+ if(n===100)return {status:'done'}
+ if(status==='done'||status==='todo'&&n>0&&n!==taskPercent(task))status=n?'doing':'todo'
+ // No progress operation for an untouched legacy task or a title-only edit.
+ return n===(task.progress??0)?{status}:{status,progress:n}
+}
+export function mountProgress(form,task){
+ const input=form.elements.progress,slider=form.querySelector('#progress-slider'),status=form.elements.status
+ const box=slider.closest('.progress-picker')
+ let partial=task.progress===100?0:task.progress??0,previous=status?.value
+ function draw(n){
+  slider.value=n
+  slider.setAttribute('aria-valuetext',n+'%')
+  box.style.setProperty('--part',n+'%')
+  box.classList.toggle('complete',n===100)
+ }
+ function edit(){
+  if(!input.validity.valid)return
+  const n=input.valueAsNumber
+  draw(n)
+  if(n<100)partial=n
+  if(!status)return
+  if(n===100&&status.value!=='done')previous=status.value
+  const next=progressPatch(input.value,task,status.value==='done'?previous:status.value).status
+  if(next!==status.value){
+   status.value=next
+   status.dispatchEvent(new Event('change'))
+  }
+ }
+ slider.oninput=()=>{input.value=slider.value;edit()}
+ input.oninput=edit
+ status?.addEventListener('change',()=>{
+  if(status.value!=='done')previous=status.value
+  const n=status.value==='done'?100:partial
+  if(input.valueAsNumber!==n)input.value=n
+  draw(n)
+ })
+ draw(taskPercent(task))
 }
 export function dateFields(t,label,settings){
  const time=dueTime(t.due)
@@ -61,6 +110,7 @@ export function updateDue(form,date){
  if(!date)dueTime.value=''
  due.dispatchEvent(new Event('input'))
 }
-export function taskPatch({due,dueTime,priority,...other},task){
- return {...other,due:combineDue(due,dueTime),priority:priorityPatch(priority,task)}
+export function taskPatch({due,dueTime,priority,progress,...other},task){
+ return {...other,due:combineDue(due,dueTime),priority:priorityPatch(priority,task),
+  ...(progress===undefined?{}:progressPatch(progress,task,other.status))}
 }

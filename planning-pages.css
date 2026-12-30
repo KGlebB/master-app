@@ -105,7 +105,30 @@
 .plan-stage .plan-line{background:var(--frost);padding:var(--s8);gap:var(--s12)}
 .plan-stage{padding-bottom:var(--s8)}
 .plan-stage .plan-line{grid-template-columns:minmax(0,1fr) minmax(0,.35fr) auto}
-.plan-stage .task{margin-inline-start:var(--s16)}
+.plan-task-tree,.plan-children,.plan-node{list-style:none;padding:0;margin:0;min-width:0}
+.plan-task-tree{--step:var(--s24);--elbow:var(--s12);--joint:calc(var(--h56) / 2)}
+.plan-stage .plan-task-tree{margin-inline-start:var(--s16)}
+.plan-node+.plan-node{border-top:1px solid var(--line)}
+.plan-children{padding-inline-start:var(--step)}
+.plan-children>.plan-node{position:relative}
+.plan-children>.plan-node::before,.plan-children>.plan-node::after{
+ content:"";position:absolute;pointer-events:none;inset-inline-start:calc(-1 * var(--elbow));
+ top:0;border-inline-start:1px solid color-mix(in srgb,var(--blue) 32%,var(--line))
+}
+.plan-children>.plan-node::before{
+ width:var(--elbow);height:var(--joint);border-bottom:1px solid color-mix(in srgb,var(--blue) 32%,var(--line));
+ border-end-start-radius:var(--r8)
+}
+.plan-children>.plan-node:not(:last-child)::after{bottom:-1px}
+/* Limit indentation, not the hierarchy or the number of visible descendants. */
+.plan-node[data-depth="4"] .plan-children{padding-inline-start:0}
+.plan-node[data-depth="4"] .plan-children>.plan-node::after{display:none}
+.planner .plan-node>.plan-node-stage{
+ display:flex;align-items:center;gap:var(--s4);width:fit-content;max-width:calc(100% - var(--compact));min-height:var(--compact);
+ margin:0 0 var(--s4) var(--compact);padding-inline:var(--s8);font-size:var(--fs12);font-weight:600;
+ border-radius:var(--r8);color:var(--violet);background:var(--violet-soft);overflow-wrap:anywhere
+}
+.planner .plan-node>span.plan-node-stage{color:var(--muted);background:var(--frost)}
 .plan-group button.plan-name{width:100%;justify-content:start;border-radius:var(--r8)}
 @container planner (min-width:900px){
  .plan-detail{grid-template-columns:minmax(0,1fr) minmax(0,1.85fr)}
@@ -127,7 +150,8 @@
   .plan-line,.plan-stage .plan-line{grid-template-columns:minmax(0,1fr) auto;gap:var(--s8)}
   .plan-line>:not(.ib){grid-column:1}
   .plan-line>.ib{align-self:start}
-  .plan-stage .task{margin-inline-start:0}
+  .plan-stage .plan-task-tree{margin-inline-start:0}
+  .plan-task-tree{--step:var(--s12);--elbow:var(--s8);--joint:calc(var(--compact) / 2 + var(--s4))}
   .plan-columns{display:none}
   .plan-search{flex-basis:100%}
   .plan-catalogue-tools select{flex:1 1 0;padding-inline:var(--s8)}
