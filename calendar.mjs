@@ -44,7 +44,7 @@ const pretty=(day,year=false)=>cap(format(day,{weekday:'long',day:'numeric',mont
 const short=day=>format(day,{day:'numeric',month:'short',year:'numeric'})
 const selection=(ui,state)=>valid(ui.calendar?.date)?ui.calendar.date:today(state.settings)
 export function calendarHeading(state,ui){
- const now=today(state.settings),day=ui.page==='home'?(valid(ui.calendar?.homeDate)?ui.calendar.homeDate:now):selection(ui,state)
+ const day=selection(ui,state),now=today(state.settings)
  const date=format(day,{day:'numeric',month:'long',...(day.slice(0,4)===now.slice(0,4)?{}:{year:'numeric'})})
  const weekday=cap(format(day,{weekday:'long'}))+(day===now?' · Сегодня':'')
  return {day,date,weekday}
@@ -66,12 +66,8 @@ export function calendarNavigate(action,value,ui,state){
    if(value==='1'||value==='-1')cal.date=move(selection(ui,state),cal.mode||'week',Number(value))
    break
   case 'calToday': cal.date=''; break
-  case 'calHomeShift':
-   if(value==='1'||value==='-1')cal.homeDate=offset(valid(cal.homeDate)?cal.homeDate:today(state.settings),7*Number(value))
-   break
-  case 'calHomeToday':cal.homeDate='';break
-  case 'calPick':if(valid(value))cal.homeDate=value;break
   case 'calDay':
+  case 'calPick':
   case 'calDate':
    if(valid(value)){
     cal.date=value
@@ -105,10 +101,7 @@ const typeName={task:'Задача',lesson:'Занятие',plan:'Дело'}
 const actionFor={task:'editTask',lesson:'calLesson',plan:'calEdit'}
 const action=e=>e.conflict?'conflict':actionFor[e.kind]
 const target=e=>e.conflict||e.record.id
-const notes=e=>e.kind==='lesson'?[e.record.room,e.record.type,e.record.groups].filter(Boolean).join(' · '):''
-const lessonMeta=e=>e.kind==='lesson'?e.record.groups||'':''
-const lessonType=e=>e.kind==='lesson'&&e.record.type?'<small class="cal-lesson-type">'+esc(e.record.type)+'</small>':''
-const room=e=>e.kind==='lesson'&&e.record.room?'<small class="cal-room">'+esc(e.record.room)+'</small>':''
+const notes=e=>e.kind==='lesson'?[e.record.type,e.record.groups,e.record.room].filter(Boolean).join(' · '):''
 const label=e=>[typeName[e.kind],e.when,e.record.title,notes(e),e.flag].filter(Boolean).join(' · ')
 const style=e=>'cal-'+e.kind+(e.done&&e.kind!=='plan'?' cal-done':'')+(e.running?' cal-active':'')+(e.late?' cal-late':'')+(e.alert?' cal-alert':'')
 const shown=e=>esc(e.record.title)+(e.flag?' <em>'+esc(e.flag)+'</em>':'')
@@ -181,9 +174,8 @@ function agenda(state,cal,start,end){
 }
 
 function homeRow(e,grouped=false){
- const prefix=grouped?icon(e.done?'CircleCheck':'Circle'):'<span class="cal-when"><b>'+e.when+'</b>'+room(e)+'</span>'
- const meta=lessonMeta(e)
- return btn(action(e),prefix+'<strong>'+lessonType(e)+shown(e)+(meta?'<small class="cal-lesson-meta">'+esc(meta)+'</small>':'')+'</strong>','cal-home-row '+style(e),target(e),label(e))
+ const prefix=grouped?icon(e.done?'CircleCheck':'Circle'):'<span>'+e.when+'</span>'
+ return btn(action(e),prefix+'<strong>'+shown(e)+'</strong>','cal-home-row '+style(e),target(e),label(e))
 }
 // Keep the preview limit and row order. A disputed deadline belongs to
 // the conflict resolver, not to a group of confirmed deadlines.
@@ -201,7 +193,7 @@ function homeAgenda(rows){
  return html
 }
 export function calendarHome(state,ui){
- const cal=ui.calendar||{},now=today(state.settings),day=valid(cal.homeDate)?cal.homeDate:now,start=monday(day)
+ const cal=ui.calendar||{},day=selection(ui,state),now=today(state.settings),start=monday(day)
  const byDate=agenda(state,{...cal,records:availableRecords(cal)},start,offset(start,6)),rows=byDate.get(day)||[]
  const week=weekdays.map((wd,i)=>{
   const d=offset(start,i)
@@ -214,7 +206,7 @@ export function calendarHome(state,ui){
  const more=rows.length>3?btn('calOpen','Ещё '+(rows.length-3)+icon('ArrowRight','sm'),'textlink cal-more',day,'Все записи за '+short(day)):''
  const empty=cal.loading?'Загрузка календаря…':cal.error?'Календарь недоступен':'Нет записей'
  return '<section class="tile calendar cal-home" aria-label="Календарь на главной"><div class="cal-sky" data-sky="'+calendarSky(state.settings)+'">'+
-  '<div class="cal-home-heading"><h2>'+esc(pretty(day,day.slice(0,4)!==now.slice(0,4)))+'</h2><div class="cal-week-step">'+ib('calHomeShift','ChevronLeft','Предыдущая неделя','-1')+(day!==now?ib('calHomeToday','CalendarDays','Сегодня'):'')+ib('calHomeShift','ChevronRight','Следующая неделя','1')+'</div></div>'+
+  '<h2>'+esc(pretty(day,day.slice(0,4)!==now.slice(0,4)))+'</h2>'+
   '<div class="cal-dates glass" role="group" aria-label="Неделя с '+esc(short(start))+'">'+week+'</div></div>'+
   '<div class="cal-home-agenda" aria-live="polite">'+
   (rows.length?homeAgenda(rows.slice(0,3))+more:'<p>'+empty+'</p>')+'</div></section>'
@@ -222,30 +214,14 @@ export function calendarHome(state,ui){
 
 // Buttons keep native keyboard handling and expose selection independently
 // from today's date. The same control changes a mode or a statistics group.
-function tools(day,mode,title,now){
+function tools(day,mode,title){
  const what=mode==='day'?'день':mode==='week'?'неделя':'месяц'
- const current=day===now
  return '<div class="cal-tools"><div class="cal-step glass">'+
   ib('calShift','ChevronLeft',(mode==='week'?'Предыдущая ':'Предыдущий ')+what,'-1')+
-  '<span class="cal-period-label">'+esc(what)+'</span>'+
-  ib('calShift','ChevronRight',(mode==='week'?'Следующая ':'Следующий ')+what,'1')+'</div>'+
-  '<h2 aria-live="polite">'+esc(title)+'</h2>'+
-  btn('calPicker',icon('CalendarDays')+'<span>Дата</span>','cal-pick glass',day,'Выбрать дату')+
-  btn('calToday',icon('CalendarDays','sm')+'Сегодня','outline cal-today'+(current?' current':''),'','Вернуться к сегодняшней дате')+
+  btn('calToday','Сегодня','outline')+ib('calShift','ChevronRight',(mode==='week'?'Следующая ':'Следующий ')+what,'1')+'</div>'+
+  '<h2 aria-live="polite">'+esc(title)+'</h2><label class="cal-pick glass" title="Выбрать дату">'+icon('CalendarDays')+
+  '<input type="date" value="'+day+'" min="0001-01-01" max="9999-12-31" aria-label="Выбрать дату" id="calDate"></label>'+
   switcher('calMode',modes,mode,'Вид календаря')+'</div>'
-}
-export function datePicker(day,chosen,now){
- if(!valid(day))day=now
- const start=monday(first(day)),end=offset(last(day),6-index(last(day)))
- let cells=weekdays.map(w=>'<b>'+w+'</b>').join('')
- for(let i=0;i<42;i++){
-  const d=offset(start,i)
-  cells+='<button type="button" data-act="calSelectDate" data-value="'+d+'" class="'+(first(d)!==first(day)?'outside':'')+'" aria-label="'+esc(pretty(d,true))+'" aria-pressed="'+(d===chosen)+'"'+(d===now?' aria-current="date"':'')+'>'+Number(d.slice(-2))+'</button>'
-  if(d===end)break
- }
- return '<div class="date-picker-panel"><div class="date-picker-head">'+ib('calPicker','ChevronLeft','Предыдущий месяц',move(day,'month',-1))+
-  '<strong>'+esc(cap(format(day,{month:'long',year:'numeric'})))+'</strong>'+ib('calPicker','ChevronRight','Следующий месяц',move(day,'month',1))+'</div>'+
-  '<div class="date-picker-grid">'+cells+'</div>'+btn('calSelectDate','Сегодня','outline',now)+'</div>'
 }
 function dateButton(day,now,count,weekly=false){
  const n=Number(day.slice(-2))
@@ -296,11 +272,11 @@ function layout(rows){
 function block({e,lane,count}){
  const point=e.kind==='task',duration=point?0:e.until-e.at
  const pos='--at:'+e.at+';--lane:'+lane+';--lanes:'+count+(point?'':';--minutes:'+Math.max(e.running?0:1,duration))
- const title='<span>'+lessonType(e)+shown(e)+'</span>'
- const meta=e.kind==='lesson'?lessonMeta(e):notes(e)
+ const title='<span>'+shown(e)+'</span>'
+ const meta=notes(e)
  const text=e.running?'<b class="cal-count"><span>'+hm(e.at)+'</span>'+e.clock+'</b><span>'+esc(e.record.title)+'</span>':
   point?'<b><span>К </span>'+hm(e.at)+'</b>'+title:
-  '<b>'+e.begin+'<span>–'+e.finish+'</span>'+room(e)+'</b>'+title+(meta?'<small>'+esc(meta)+'</small>':'')
+  '<b>'+e.begin+'<span>–'+e.finish+'</span></b>'+title+(meta?'<small>'+esc(meta)+'</small>':'')
  return '<div class="cal-place '+(point?'cal-point':'cal-span'+(duration<45?' brief':''))+
   '" data-minute="'+e.at+'" style="'+pos+'">'+
   btn(action(e),text,'cal-block '+style(e),target(e),label(e))+'</div>'
@@ -349,9 +325,9 @@ function rowsForDay(rows,date){
     e.running?ib('calStop','Square','Остановить · '+e.record.title,e.record.id):
     e.kind==='plan'&&e.record.kind==='plan'?ib('calDone',e.done?'CircleCheck':'Circle',
      (e.done?'Отменить выполнение':'Отметить выполненным')+' · '+e.record.title,e.record.id):''
-   const details=e.kind==='lesson'?lessonMeta(e):notes(e)
+   const details=notes(e)
    return '<div class="cal-list-row '+style(e)+'">'+btn(action(e),
-    '<b class="cal-when">'+e.when+(e.running?' · '+e.clock:'')+room(e)+'</b><span><strong>'+lessonType(e)+shown(e)+'</strong>'+
+    '<b>'+e.when+(e.running?' · '+e.clock:'')+'</b><span><strong>'+shown(e)+'</strong>'+
     (details?'<small>'+esc(details)+'</small>':'')+'</span>','cal-list-edit',target(e),label(e))+buttons+'</div>'
   }).join(''):'<p>Нет записей</p>')+'</section>'
 }
@@ -367,7 +343,7 @@ export function pskguCheckDetails(status,now=Date.now()){
   next:short(dueDay(next))+' · '+time,hint:'Следующая проверка '+relative+' в '+time}
 }
 
-export function syncInfo(cal,zone,full=false){
+function syncInfo(cal,zone){
  const status=cal.status||{},now=Date.now()
  const stamp=iso=>{
   if(!Number.isFinite(Date.parse(iso)))return 'Нет данных'
@@ -398,18 +374,20 @@ export function syncInfo(cal,zone,full=false){
   status.successAt?'Обновлено '+stamp(status.successAt):'Нет данных о занятиях'
  const bounds=valid(status.from)&&valid(status.to)?short(status.from)+' – '+short(status.to):'Нет данных'
  const line=(k,v)=>'<div><dt>'+k+'</dt><dd>'+esc(v)+'</dd></div>'
- if(!full)return '<div class="cal-info cal-status">'+btn('calStatus',icon('GraduationCap','sm')+'<span>ПсковГУ</span><span class="schedule-dot'+(problem?' problem':status.successAt?' ok':'')+'"></span><small>'+esc(problem||text)+'</small>'+icon('ChevronRight','sm'),'cal-source glass')+
-  btn('calChanges',icon('History','sm')+'<span class="cal-changes-title">Изменения</span>'+(cal.unread?' <span class="badge">'+esc(cal.unread)+'</span>':''),'textlink')+'</div>'
- return '<div class="cal-report"><p>'+esc(text)+(problem?' · '+esc(problem):'')+'</p><dl>'+(server?line('График проверок',server.schedule)+line('Следующий запуск',server.next)+
+ return '<div class="cal-info"><details data-preserve="schedule" class="cal-source"><summary>'+icon('GraduationCap')+
+  '<span>ПсковГУ · '+esc(text)+(problem?' <b>· '+problem+'</b>':'')+
+  (server?'<br><small>'+esc(server.hint)+'</small>':'')+'</span>'+icon('ChevronDown','sm')+'</summary>'+
+  '<div class="cal-report"><dl>'+(server?line('График проверок',server.schedule)+line('Следующий запуск',server.next)+
   line('Отчёт сервера',server.report):line('Источник',status.mode==='browser'?'Браузер':'Нет данных'))+
   line('Попытки за 24 часа',attempts)+
   line('Последняя попытка',stamp(status.checkedAt))+line('Успешная проверка',stamp(status.successAt))+
   line('Последнее изменение',stamp(status.changedAt))+line('Период расписания',bounds)+
   (status.error?line('Ошибка',status.error):'')+'</dl>'+
-  '<div class="actions">'+btn('calOptions',icon('Settings','sm')+'Настроить','outline')+btn('calSync',icon('RefreshCw','sm')+'Обновить сейчас','primary')+'</div>'+
+  btn('calOptions',icon('Settings','sm')+'Настроить расписание','textlink')+'</div></details>'+
   (latest?btn('calOpen','Последнее занятие'+icon('ArrowRight','sm'),'textlink cal-last',dueDay(zoned(latest.start,zone)),
    'Последнее занятие · '+stamp(latest.start)):'')+
-  '</div>'
+  '<div class="cal-sync">'+btn('calChanges',icon('History','sm')+'<span class="cal-changes-title">Изменения</span>'+(cal.unread?' <span class="badge">'+esc(cal.unread)+'</span>':''),'textlink')+
+  ib('calSync','RefreshCw',server?'Обновить календарь с Яндекс Диска':'Обновить календарь')+'</div></div>'
 }
 function duration(mins){
  const n=Math.round(mins)
@@ -505,11 +483,12 @@ export function calendarPage(state,ui){
  const running=timers(records)
  return '<div class="cal-page cal-'+mode+'" data-period="'+mode+'-'+start+'">'+
   (running?'<section class="cal-live" aria-label="Запущенные таймеры">'+running+'</section>':'')+
-  tools(date,mode,title,now)+
+  tools(date,mode,title)+
   (cal.error?'<div class="warning" role="alert">'+esc(cal.error)+'</div>':'')+
   (conflicts.size?btn('calConflicts',icon('TriangleAlert')+'Конфликты календаря · '+conflicts.size+' · Выбрать версии','cal-warning'):'')+
+  syncInfo(cal,zone)+
   '<div class="cal-layout"><section class="cal-board"><div class="cal-key">'+legend+'<span>'+esc(zone)+'</span></div>'+
-  content+'</section><div class="cal-side">'+syncInfo(cal,zone)+
+  content+'</section><div class="cal-side">'+
   rowsForDay(byDate.get(date)||[],date)+statistics(records,state,cal,start,end,zone)+
   '</div></div></div>'
 }

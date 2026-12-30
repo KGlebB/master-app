@@ -5,7 +5,7 @@ import {subfolder} from './lib/local.mjs'
 import {CalendarStore} from './lib/calendar-store.mjs'
 import {zoned,utc} from './lib/calendar-time.mjs'
 import {refreshPskgu} from './lib/pskgu.mjs'
-import {intervalLabels,pskguCheckDetails,datePicker,syncInfo} from './calendar.mjs'
+import {intervalLabels,pskguCheckDetails} from './calendar.mjs'
 
 const uuid=()=>crypto.randomUUID()
 const iso=()=>new Date().toISOString()
@@ -114,8 +114,9 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
   cal.loading=true
   refreshing=(async()=>{
    try{
-    const [,[schedule,status]]=await Promise.all([store.refresh(),Promise.all([optionalFile(disk,'schedule'),optionalFile(disk,'status')])])
+    await store.refresh()
     collect()
+    const [schedule,status]=await Promise.all([optionalFile(disk,'schedule'),optionalFile(disk,'status')])
     // A browser preference may predate the server installation. A missed
     // run or an old report must never turn an ordinary sync into a scrape.
     const server=(status??cal.status).mode==='server'
@@ -382,9 +383,6 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
   calDone:toggleDone,calRepeat:repeat,calStop:stop,
   calLesson:showLesson,calConfirm:confirm,calKeep:showLesson,
   calChanges:changes,calOptions:sourceOptions,calConflicts:conflicts,
-  calPicker:d=>show('Выбрать дату',datePicker(d||selected(),selected(),today(state().settings))),
-  calSelectDate:d=>{cal.date=d;modal.close();render()},
-  calStatus:()=>show('Расписание ПсковГУ',syncInfo(cal,zone(),true)),
   calRead:id=>guarded(async()=>{
    await store.save({kind:'read',id:readId(id),sourceId:id})
    collect();render();changes()
@@ -393,7 +391,6 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
    await refresh(adapter,false,true)
    toast(cal.error||cal.status.error||'Календарь обновлён')
    if(!cal.status.checkedAt&&ui.live)sourceOptions()
-   else if(modal.open&&modal.querySelector('.cal-report'))show('Расписание ПсковГУ',syncInfo(cal,zone(),true))
   },'Обновление календаря…'),
   calBackups:()=>guarded(backups,'Проверка копий…'),
   calBackup:()=>guarded(async()=>{await backup();await backups();toast('Копия календаря проверена')},'Сохранение…'),

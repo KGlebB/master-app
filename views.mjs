@@ -1,6 +1,6 @@
 import {navigation,pageHeader} from './navigation.mjs'
 import {dateKey} from './lib/local.mjs'
-import {dotFilter,attentionKey} from './lib/assignment-notices.mjs'
+import {dotFilter} from './lib/assignment-notices.mjs'
 import {clockTime,pastDue} from './lib/schedule.mjs'
 import {placementOf} from './lib/relations.mjs'
 import {scopeName} from './lib/planning.mjs'
@@ -39,7 +39,7 @@ export function attention(state,ui,full=false){
  const day=today(state.settings)
  const time=clockTime(state.settings)
  const notifyDot=dotFilter(state,ui.health?.dotDoneSince||ui.dotDoneSince,ui.dotRead)
- const items=state.tasks.filter(t=>(t.owner==='dot'?notifyDot(t):isAttention(t,day,time))&&!ui.dotRead?.has(attentionKey(t,day)))
+ const items=state.tasks.filter(t=>t.owner==='dot'?notifyDot(t):isAttention(t,day,time))
  const warnings=state.conflicts.filter(c=>!isDotConflict(state,c)).map(c=>btn('conflict',icon('TriangleAlert')+'Выбрать версию поля','notice',c.id))
  if(ui.calendar?.unread)warnings.push(btn('calChanges',icon('CalendarDays')+'Изменения расписания ПсковГУ · '+ui.calendar.unread,'notice'))
  if(ui.calendar?.conflicts?.length)warnings.push(btn('calConflicts',icon('TriangleAlert')+'Выбрать версию записи календаря','notice'))
@@ -65,8 +65,7 @@ export function attention(state,ui,full=false){
    (t.status==='done'?['done','dot выполнил поручение','CheckCheck']:['wait','dot ждёт вашего ответа','MessagesSquare']):
    t.status==='error'?['late','Ошибка','CircleAlert']:pastDue(t.due,day,time)?['late','Срок истёк · '+dueText(t.due,day).toLowerCase(),'Clock3']:['doing','Срок сегодня','CalendarDays']
   const projects=full&&placementOf(t)?esc(scopeName(state,placementOf(t))):''
-  const notice=btn('editTask','<span class="round '+kind+'">'+icon(symbol)+'</span><span class="eventbody"><strong>'+esc(t.title)+'</strong><small class="'+kind+'">'+esc(reason)+'</small>'+(projects?'<small>'+projects+'</small>':'')+'</span>'+icon('ChevronRight','sm'),'notice',t.id)
-  return '<div class="notice-row">'+notice+ib('markRead','Check','Пометить как прочитанное',t.id,'notice-read')+'</div>'
+  return btn('editTask','<span class="round '+kind+'">'+icon(symbol)+'</span><span class="eventbody"><strong>'+esc(t.title)+'</strong><small class="'+kind+'">'+esc(reason)+'</small>'+(projects?'<small>'+projects+'</small>':'')+'</span>'+icon('ChevronRight','sm'),'notice',t.id)
  }
  // The header and Home use the count. Sort and format rows only on demand.
  return {n:warnings.length+items.length,rental,get html(){

@@ -391,34 +391,3 @@
  .cal-dates button[aria-pressed=true],.cal-cell.chosen,.cal-tools .selected,.cal-block{outline:2px solid Highlight;outline-offset:-2px}
  .cal-key i,.cal-dots i{border:2px solid CanvasText}
 }
-
-/* Explicit period navigation and a compact schedule-status affordance. */
-.cal-home-heading{display:flex;justify-content:space-between;align-items:center;gap:var(--s8)}
-.cal-week-step{display:flex;align-items:center;gap:var(--s4);flex:none}
-.cal-week-step .ib{width:var(--h32);height:var(--h32);min-height:var(--h32);background:var(--glass-fill);color:var(--ink);border-radius:var(--r12)}
-.cal-period-label{font-size:var(--fs12);text-transform:capitalize;color:var(--muted)}
-.cal-tools .cal-today.current{color:var(--blue);background:var(--light)}
-.cal-tools .cal-pick{display:inline-flex;gap:var(--s4);align-items:center}
-.cal-side .cal-info{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s8);padding:0}
-.cal-source.glass{width:100%;display:flex;align-items:center;gap:var(--s8);padding:var(--s12);border-radius:var(--r12);text-align:left}
-.cal-source.glass small{flex:1;color:var(--muted);font-size:var(--fs12);overflow-wrap:anywhere}
-.schedule-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
-.schedule-dot.ok{background:var(--success)}
-.schedule-dot.problem{background:var(--danger)}
-.cal-room{display:block;color:var(--fg);font-size:var(--fs12);font-weight:750;line-height:1.3;overflow-wrap:anywhere}
-.cal-when b{font-size:inherit;font-weight:800;color:var(--ink)}
-.cal-home-row .cal-lesson-meta{display:block;font-size:var(--fs12);font-weight:500;color:var(--muted);margin-top:var(--s4)}
-.cal-block .cal-room{color:inherit;font-size:var(--fs12);white-space:normal}
-.date-picker-panel{display:grid;gap:var(--s12)}
-.date-picker-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s8)}
-.date-picker-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--s4);text-align:center}
-.date-picker-grid>b{font-size:var(--fs12);color:var(--muted);padding-block:var(--s8)}
-.date-picker-grid button{display:grid;place-items:center;min-height:var(--h44);border-radius:var(--r12);font-variant-numeric:tabular-nums}
-.date-picker-grid button:hover{background:var(--light);color:var(--blue)}
-.date-picker-grid button.outside{color:var(--muted);opacity:.65}
-.date-picker-grid button[aria-current=date]{box-shadow:inset 0 0 0 1px var(--blue)}
-.date-picker-grid button[aria-pressed=true]{color:var(--surface);background:var(--blue);font-weight:800}
-@media(max-width:375px){.cal-week-step{gap:0}.cal-week-step .ib{width:var(--h32)}}
-
-.cal-tools .cal-pick{width:auto;padding-inline:var(--s12)}
-.cal-lesson-type{display:block;text-transform:none;font-size:var(--fs12);font-weight:650;color:var(--muted);line-height:1.3}

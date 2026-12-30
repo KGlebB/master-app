@@ -81,7 +81,11 @@ export function noteController({ui,dialog,modal,show,toast,guarded,render}){
   if(store)return
   disk=adapter
   store=new NoteStore(adapter)
-  // The home tile needs no note contents. Open the store/editor only on demand.
+  ready().catch(()=>{})
+  // A first tap on mobile can focus the editor within the same user gesture.
+  const warm=()=>loadEditor().catch(()=>{})
+  if(window.requestIdleCallback)window.requestIdleCallback(warm,{timeout:1800})
+  else setTimeout(warm,300)
  }
  function loadEditor(){
   // Keep CodeMirror out of the application's initial dependency graph.
@@ -97,7 +101,7 @@ export function noteController({ui,dialog,modal,show,toast,guarded,render}){
  }
  async function refresh(force=false){
   if(!store)return
-  if(!session)return force||ui.page==='notes'||dialog.open?ready():Promise.resolve()
+  if(!session)return ready()
   if(force)await session.flush()
   await session.refresh()
   editor?.refresh()

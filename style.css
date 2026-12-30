@@ -412,22 +412,3 @@ button.tile{display:flex;flex-direction:column;align-items:stretch}
 .exchange-head{gap:var(--s4) var(--s8)}
 .proposal span{flex-basis:100%}}
 @media(max-width:630px){.filters select{flex:1;max-width:none;min-width:0}}
-
-/* Scrollbars follow the shared porcelain palette; explicitly hidden strips stay hidden. */
-*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 48%,transparent) transparent}
-::-webkit-scrollbar{width:8px;height:8px}
-::-webkit-scrollbar-track{background:transparent}
-::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--muted) 48%,transparent);border:2px solid transparent;background-clip:padding-box;border-radius:var(--pill)}
-::-webkit-scrollbar-thumb:hover{background-color:var(--muted)}
-.notice,.event,.backupline{border-radius:var(--r12);padding-inline:var(--s12);text-align:left}
-.notice-row{display:flex;align-items:center;gap:var(--s4);border-radius:var(--r12)}
-.notice-row+.notice-row,.notice+.notice-row,.notice-row+.notice{border-top:1px solid var(--line)}
-.notice-row .notice{flex:1;min-width:0}
-.notice-read{flex:none;color:var(--muted)}
-.notice-read:hover,.notice-read:focus-visible{background:var(--success-soft);color:var(--success)}
-@media(forced-colors:active){*{scrollbar-color:auto}}
-
-.journal-loading{display:flex;flex-direction:column;gap:var(--s12);text-align:center}
-.journal-loading #startup-status{font-size:var(--fs14);font-weight:550;color:var(--muted)}
-.journal-preview{display:flex;align-items:center;justify-content:space-between;gap:var(--s12);margin-bottom:var(--s16)}
-.journal-preview p{color:var(--muted);font-size:var(--fs12);margin-top:var(--s4)}
