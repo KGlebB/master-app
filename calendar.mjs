@@ -11,11 +11,12 @@ const modes={month:'Месяц',week:'Неделя',day:'День'}
 const groups={item:'Дела',task:'Задачи',project:'Проекты',activity:'Деятельность'}
 const weekdays=['Пн','Вт','Ср','Чт','Пт','Сб','Вс']
 const pad=value=>String(value).padStart(2,'0')
+const DAY=86400000
 const noon=day=>new Date(day+'T12:00Z')
 const valid=day=>/^\d{4}-\d\d-\d\d$/.test(day)&&day>='0001-01-01'&&Number.isFinite(+noon(day))&&noon(day).toISOString().startsWith(day)
 const key=date=>date.getUTCFullYear()<1?'0001-01-01':date.getUTCFullYear()>9999?'9999-12-31':date.toISOString().slice(0,10)
 const index=day=>(noon(day).getUTCDay()+6)%7
-const offset=(day,n)=>key(new Date(+noon(day)+86400000*n))
+const offset=(day,n)=>key(new Date(+noon(day)+DAY*n))
 const monday=day=>offset(day,-index(day))
 const first=day=>day.slice(0,8)+'01'
 function last(day){
@@ -31,7 +32,13 @@ function move(day,mode,n){
  if(first(target)===first(day))return day
  return target.slice(0,8)+pad(Math.min(Number(day.slice(-2)),Number(last(target).slice(-2))))
 }
-const format=(day,options)=>noon(day).toLocaleDateString('ru-RU',{...options,timeZone:'UTC'}).replace(/\s*г\.$/,'')
+// Only the fixed combinations of date fields used by this view are cached.
+const dateFormats=new Map()
+function format(day,options){
+ const name=JSON.stringify(options)
+ if(!dateFormats.has(name))dateFormats.set(name,new Intl.DateTimeFormat('ru-RU',{...options,timeZone:'UTC'}))
+ return dateFormats.get(name).format(noon(day)).replace(/\s*г\.$/,'')
+}
 const cap=s=>s[0].toUpperCase()+s.slice(1)
 const pretty=(day,year=false)=>cap(format(day,{weekday:'long',day:'numeric',month:'long',...(year?{year:'numeric'}:{})}))
 const short=day=>format(day,{day:'numeric',month:'short',year:'numeric'})
@@ -77,7 +84,7 @@ const hm=min=>pad(Math.floor(min/60))+':'+pad(min%60)
 // Retain seconds for short intervals and distinguish repeated local times
 // on the day clocks turn back. Keep positioning on the civil hour grid.
 export function intervalLabels(start,end,zone){
- const fromMs=Date.parse(start),toMs=typeof end==='number'?end:Date.parse(end)
+ const fromMs=typeof start==='number'?start:Date.parse(start),toMs=typeof end==='number'?end:Date.parse(end)
  const a=zoned(fromMs,zone),b=zoned(toMs,zone)
  const offset=(t,ms)=>Math.round((Date.parse(t+'Z')-Math.floor(ms/60000)*60000)/60000)
  const left=offset(a,fromMs),right=offset(b,toMs)
@@ -109,6 +116,13 @@ function availableRecords(cal){
  return (cal.records||[]).filter(r=>!disputed.has(r.id))
 }
 
+// Skip distant history before formatting in a time zone. Allow a whole UTC
+// day on either side, then use the actual local dates for the final test.
+function nearDates(start,end){
+ const from=Date.parse(start+'T00:00Z')-DAY,until=Date.parse(end+'T00:00Z')+2*DAY
+ return (a,b)=>a<until&&b>=from
+}
+
 // A single pass supplies the same, independently addressable rows to all
 // views. Never walk milestone or parent links to find task deadlines.
 function agenda(state,cal,start,end){
@@ -128,15 +142,17 @@ function agenda(state,cal,start,end){
    flag:conflict?'Срок спорный':done?'Выполнено':late?'Просрочено':''})
  }
  const records=cal.records||[],ms=Date.now()
+ const near=nearDates(start,end)
  const confirmed=new Set(records.filter(r=>r.kind==='work'&&r.sourceType==='lesson'&&r.id==='lesson_'+r.sourceId).map(r=>r.sourceId))
  function interval(record,kind){
   const active=record.kind==='work'&&!record.end
-  const endMs=active?Math.max(ms,Date.parse(record.start)):Date.parse(record.end)
-  const {a,b,from,to,fold}=intervalLabels(record.start,endMs,zone),left=dueDay(a),right=dueDay(b)
+  const startMs=Date.parse(record.start),endMs=active?Math.max(ms,startMs):Date.parse(record.end)
+  if(!near(startMs,endMs))return
+  const {a,b,from,to,fold}=intervalLabels(startMs,endMs,zone),left=dueDay(a),right=dueDay(b)
   if(right<start||left>end)return
   let d=left<start?start:left
   while(d<=right&&d<=end){
-   const at=d===left?minOf(dueTime(a)):0,until=fold?at+(endMs-Date.parse(record.start))/60000:d===right?minOf(dueTime(b)):1440
+   const at=d===left?minOf(dueTime(a)):0,until=fold?at+(endMs-startMs)/60000:d===right?minOf(dueTime(b)):1440
    // Include a running timer's first minute. Closed intervals end exclusively.
    const running=active&&d===right
    if(until>at||left===right||running||(d===right&&endMs%60000!==0)){
@@ -289,8 +305,9 @@ function timeline(start,end,selected,now,time,byDate){
  const widths=minimums.map(min=>'minmax('+min+'px,1fr)').join(' ')
  const cols=days.map(({date,positions})=>{
   const marker=date===now?'<div class="cal-now" style="--at:'+current+'" title="Сейчас '+time+'"></div>':''
+  const dayLabel=esc(short(date))
   const slots=hours.map(t=>'<button type="button" tabindex="-1" data-act="calNew" data-value="'+date+'T'+t+
-   '" title="Добавить дело на '+t+'" aria-label="Добавить дело · '+esc(short(date))+' · '+t+'"></button>').join('')
+   '" title="Добавить дело на '+t+'" aria-label="Добавить дело · '+dayLabel+' · '+t+'"></button>').join('')
   return '<div class="cal-column'+(week&&selected===date?' chosen':'')+'" data-day="'+date+'">'+slots+
    positions.map(block).join('')+marker+'</div>'
  }).join('')
@@ -337,9 +354,13 @@ function syncInfo(cal,zone){
  // shortcut, like the time grid, opens the day in the user's service zone.
  const university='Europe/Moscow'
  const expired=valid(status.to)&&status.to<dueDay(zoned(now,university))
+ const lastDate=expired&&Date.parse(status.to+'T00:00Z')
  const latest=expired&&(cal.lessons||[]).reduce((best,r)=>{
-  if(r.cancelled||r.unverified||dueDay(zoned(r.start,university))>status.to)return best
-  return !best||Date.parse(r.start)>Date.parse(best.start)?r:best
+  if(r.cancelled||r.unverified)return best
+  const at=Date.parse(r.start)
+  if(best&&at<=Date.parse(best.start))return best
+  if(at>=lastDate&&dueDay(zoned(at,university))>status.to)return best
+  return r
  },null)
  const server=pskguCheckDetails(status,now)
  const problem=status.error||cal.error?'Ошибка обновления':server?.stale?server.report:''
@@ -428,9 +449,11 @@ function statistics(records,state,cal,start,end,zone){
   return group==='item'?btn('calEdit',body,'cal-bar',s.id,'Изменить время · '+s.title):
    '<div class="cal-bar">'+body+'</div>'
  }).join('')
- const now=Date.now()
- const intervals=calendarIntervals(records).filter(r=>dueDay(zoned(r.start,zone))<=end&&
-   dueDay(zoned(r.end?Date.parse(r.end)-1:now,zone))>=start).sort((a,b)=>b.start.localeCompare(a.start))
+ const now=Date.now(),near=nearDates(start,end)
+ const intervals=calendarIntervals(records).filter(r=>{
+  const a=Date.parse(r.start),b=r.end?Date.parse(r.end)-1:now
+  return near(a,b)&&dueDay(zoned(a,zone))<=end&&dueDay(zoned(b,zone))>=start
+ }).sort((a,b)=>b.start.localeCompare(a.start))
  const history=intervals.length?'<details class="cal-history" data-preserve="intervals"><summary>Интервалы · '+intervals.length+
   icon('ChevronDown','sm')+'</summary>'+intervals.map(r=>{
    const {a,b,from,to}=intervalLabels(r.start,r.end||now,zone)

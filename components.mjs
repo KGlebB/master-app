@@ -38,7 +38,17 @@ export const open=t=>!t.archived&&t.status!=='done'
 export const ordered=tasks=>tasks.slice().sort(byDeadline)
 export const isAttention=(t,day,time=clockTime())=>t.owner==='dot'?dotNotice(t):
  open(t)&&(t.due===day||pastDue(t.due,day,time)||t.status==='error')
-export const dateInZone=(value,settings)=>new Intl.DateTimeFormat('sv-SE',{timeZone:settings.timeZone||undefined,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value))
+// A list can ask for the same civil day once per row. Reuse the formatter,
+// not the date, so midnight and changes of the service zone still take effect.
+let dayFormatter,dayZone
+export function dateInZone(value,settings){
+ const zone=settings.timeZone||undefined
+ if(!dayFormatter||dayZone!==zone){
+  dayFormatter=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'})
+  dayZone=zone
+ }
+ return dayFormatter.format(new Date(value))
+}
 export const today=(settings,offset=0)=>dateKey(offset,new Date(dateInZone(Date.now(),settings)+'T12:00:00'))
 const colors=['#7b67e8','#18ad91','#4c83f3','#ed9a49','#ea7291','#2698b6']
 const color=p=>colors[({research:0,article:1,design:2,personal:3})[p.id]??(p.id.charCodeAt(0)+p.id.charCodeAt(1)||0)%colors.length]

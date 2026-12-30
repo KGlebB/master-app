@@ -154,21 +154,32 @@ export function appShell(root,ui,notify){
   })
 
  }
- function render(markup,changing,keepFinance){
-  const current=inRoot('.page-head')
-  if(!current||ui.recovery){
+ // Cache only the current view, never detached pages or their input state.
+ let lastMarkup=null
+ function updateBell(hasAlerts){
+  const bell=inRoot('.page-head .bell')
+  if(!bell)return
+  const dot=bell.querySelector('i')
+  if(!!dot===!!hasAlerts)return
+  if(dot)dot.remove()
+  else bell.append(document.createElement('i'))
+  lastMarkup=null
+ }
+ function render(markup,{current,changing,keepFinance,background}){
+  if(!current){
+   lastMarkup=null
+   root.dataset.page=ui.page
    root.innerHTML=markup
    updateWarning()
    reveal()
    return
   }
-  const template=document.createElement('template')
-  template.innerHTML=markup
-  const incoming=template.content
-  const head=incoming.querySelector('.page-head')
-  if(!head){root.replaceChildren(incoming);return}
+  if(background&&!changing&&markup===lastMarkup)return false
+  lastMarkup=markup
+  const main=current.parentElement
   if(changing){
-   const from=selection()?.getBoundingClientRect()
+   const from=reduce.matches?null:selection()?.getBoundingClientRect()
+   root.dataset.page=ui.page
    const keys=[...inRoot('#sections nav').querySelectorAll('button')].map(b=>b.dataset.value)
    const direction=Math.sign(keys.indexOf(ui.page)-keys.indexOf(inRoot('#sections nav .current')?.dataset.value))
    // Preserve the same navigation buttons, their focus and scroll positions.
@@ -183,8 +194,7 @@ export function appShell(root,ui,notify){
     if(next.dataset.act==='go')next.setAttribute('aria-current','page')
     next.prepend(marker)
    }
-   const main=inRoot('main')
-   main.replaceChildren(...incoming.querySelector('main').childNodes)
+   main.innerHTML=markup
    updateWarning()
    reveal()
    glide(from)
@@ -192,20 +202,23 @@ export function appShell(root,ui,notify){
    animateSpring(inRoot('article'),r=>({opacity:1-.45*r,translate:(narrow.matches?direction*12*r+'px 0':'0 '+direction*12*r+'px')}),320)
    return
   }
+  const template=document.createElement('template')
+  template.innerHTML=markup
+  const incoming=template.content
+  const head=incoming.firstElementChild
   const bell=current.querySelector('.bell'),next=head.querySelector('.bell')
-  if(bell.innerHTML!==next.innerHTML)bell.innerHTML=next.innerHTML
+  if(!!bell.querySelector('i')!==!!next.querySelector('i'))bell.replaceChildren(...next.childNodes)
   const date=current.querySelector('.cal-home-open'),incomingDate=head.querySelector('.cal-home-open')
   if(date&&incomingDate&&date.outerHTML!==incomingDate.outerHTML){
    date.innerHTML=incomingDate.innerHTML
    for(const attribute of ['data-value','title','aria-label'])date.setAttribute(attribute,incomingDate.getAttribute(attribute))
    animateSpring(date,r=>({opacity:1-.3*r,translate:'0 '+4*r+'px'}),280)
   }
-  const main=inRoot('main')
   main.querySelector(':scope > .warning')?.remove()
-  const warning=incoming.querySelector('main > .warning')
+  const warning=head.nextElementSibling?.matches('.warning')?head.nextElementSibling:null
   if(warning)current.after(warning)
   updateWarning()
-  if(!keepFinance)main.querySelector('article').replaceWith(incoming.querySelector('article'))
+  if(!keepFinance)main.querySelector('article').replaceWith(incoming.lastElementChild)
  }
  function reset(){
   toggle(false,false)
@@ -247,5 +260,5 @@ export function appShell(root,ui,notify){
   const pane=inRoot('.cal-scroll')
   if(pane)scrollPoints.set(pane,pane.scrollTop)
  }
- return {toggle,configure,render,reset,reveal,anchor}
+ return {toggle,configure,render,reset,reveal,anchor,updateBell}
 }

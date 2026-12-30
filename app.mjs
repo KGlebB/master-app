@@ -14,7 +14,7 @@ import {syncDot,decideDot} from './lib/dot.mjs'
 import {dotGuide,dotReadme} from './lib/dot-guide.mjs'
 import {probeDot} from './lib/dot-probe.mjs'
 import {Demo,populate,subfolder} from './lib/local.mjs'
-import {isCallback,connect,openDisk,testWrite,redirect} from './connection.mjs'
+import {isCallback,connect,openDisk,restoreDisk,forgetDisk,isCurrentSession,testWrite,redirect} from './connection.mjs'
 import {probe} from './lib/probe.mjs'
 import {awaitingPair,completePair,parsePair,setupPair,cancelPair} from './lib/pair.mjs'
 import {togglePush,pushStatus} from './lib/notifications.mjs'
@@ -42,18 +42,24 @@ const task=v=>db.state.tasks.find(t=>t.id===v)
 const project=v=>db.state.projects.find(p=>p.id===v)
 function render(options){
  if(!db)return
- const keepFinance=ui.page==='finance'&&!ui.recovery&&!!$('#finance')
  const changing=app.dataset.page!==ui.page
- const position=beforeCalendarRender(app)
+ const current=ui.recovery?null:app.querySelector('.page-head')
+ if(options?.alertsOnly&&current&&!changing){
+  shell.updateBell(attention(db.state,ui).n)
+  return
+ }
+ const keepFinance=ui.page==='finance'&&!ui.recovery&&!!$('#finance')
+ const hasCalendar=ui.page==='calendar'||ui.page==='home'
+ const position=hasCalendar?beforeCalendarRender(app):null
  const query=document.activeElement?.id==='note-query'?document.activeElement:null
  const preserve=!changing&&!keepFinance
  const active=preserve&&app.contains(document.activeElement)?document.activeElement:null
- const top=window.scrollY
- app.dataset.page=ui.page
+ const top=preserve?window.scrollY:0
  ui.theme=themes.sync(db.state.settings)
- shell.render(dashboard(db.state,ui),changing,keepFinance)
+ const markup=dashboard(db.state,ui,{mainOnly:!!current})
+ if(shell.render(markup,{current,changing,keepFinance,background:options?.background})===false)return
  if(!keepFinance)finance.mount($('#finance'),adapter,ui.live)
- afterCalendarRender(app,position,options?.revealCalendarId)
+ if(hasCalendar)afterCalendarRender(app,position,options?.revealCalendarId)
  shell.anchor()
  if(query&&$('#note-query')&&!notebook.open&&!modal.open){
   $('#note-query').focus({preventScroll:true})
@@ -77,11 +83,27 @@ function render(options){
 }
 const notebook=noteController({ui,dialog:$('#note-dialog'),modal,show,toast,guarded,render})
 const finance=financeController(()=>{
- if(!ui.live)return
+ if(ui.live||ui.retrying)leaveSession()
+})
+function leaveSession(){
+ ui.ending=true
+ ui.pushOperation?.abort()
  sessionStorage.removeItem('masterapp.mode')
  sessionStorage.removeItem('masterapp.target')
  location.replace(redirect)
-})
+}
+async function logout(revoked=false){
+ if(ui.ending)return
+ ui.ending=true
+ try{localStorage.removeItem(quickLoginKey)}catch{}
+ // Delete credentials before another window can restart in response to logout.
+ const cleared=await forgetDisk(revoked?ui.sessionId:undefined)
+ if(!revoked||cleared)finance.logout()
+ leaveSession()
+}
+function revoked(){
+ if(ui.live&&ui.sessionId)void logout(true)
+}
 const calendar=calendarController({ui,modal,show,render,guarded,toast,go,state:()=>db.state})
 function toast(msg,permanent=false){
  clearTimeout(toastTimer)
@@ -358,10 +380,14 @@ function search(){
  }
  update()
 }
+function rememberChoice(){
+ return '<div class="remember-device"><label class="choice"><input type="checkbox" name="rememberDevice" id="remember-device" autocomplete="off" aria-describedby="remember-hint">Запомнить на этом устройстве</label>'+
+ '<small id="remember-hint">Только для личного устройства. Браузер сохранит зашифрованный токен доступа к папке MasterApp. Другие страницы на этом домене могут им воспользоваться.</small></div>'
+}
 function login(){
  show('Подключить Яндекс Диск','<p>Данные будут храниться в личной папке приложения. Демонстрационные записи останутся в этой вкладке.</p>'+
- '<p>Для синхронизации войдите в тот же аккаунт Яндекса на каждом устройстве.</p>',
- async()=>{await connect()},'Войти через Яндекс ID')
+ '<p>Для синхронизации войдите в тот же аккаунт Яндекса на каждом устройстве.</p>'+rememberChoice(),
+ async data=>connect(data.rememberDevice==='on'),'Войти через Яндекс ID')
 }
 function pair(){
  show('Подключить исполнителя','<p>Создайте запрос командой pair-start на своём сервере. Токен откроет этому устройству всю папку MasterApp, включая копии. Не принимайте запросы от других людей.</p>'+
@@ -379,14 +405,14 @@ function receipt({id,receipt}){
  app.innerHTML='<div class="welcome"><section><div class="signin paired"><h1>Ответ для исполнителя</h1>'+
  '<p>Передайте эту зашифрованную строку команде pair-finish на устройстве '+esc(id.slice(0,8))+'. После подтверждения в терминале вернитесь на сайт.</p>'+
  '<label>Зашифрованный ответ<textarea readonly rows="6" spellcheck="false">'+esc(receipt)+'</textarea></label>'+
- btn('signin','Вернуться в Мастер-апп','primary')+'</div></section></div>'
+ btn('returnToApp','Вернуться в Мастер-апп','primary')+'</div></section></div>'
 }
 function welcome(error=''){
  document.title='Мастер-апп · Вход'
  app.innerHTML='<div class="welcome"><div class="vista" aria-hidden="true"></div><section class="glass"><div class="signin">'+
  '<div class="brand"><img src="./mark.svg" alt="">Мастер-апп</div>'+
  '<h1>Личное пространство</h1><p>Задачи, расписание и заметки на всех ваших устройствах.</p>'+
- (error?'<p role="alert" class="late">'+esc(error)+'</p>':'')+
+ (error?'<p role="alert" class="late">'+esc(error)+'</p>':'')+rememberChoice()+
  btn('signin','<span class="ya" aria-hidden="true">Я</span>Войти через Яндекс ID','primary')+
  btn('demo','Открыть демоверсию'+icon('ArrowRight','sm'),'textlink glass')+
  '<small>'+icon('LockKeyhole','sm')+'Доступ только к папке MasterApp на Яндекс Диске</small></div></section></div>'
@@ -444,7 +470,7 @@ async function updateHealth(force=false){
  ui.healthChecked=Date.now()
  if(changed){
   scheduleRentalAlert()
-  if(showsResources()||ui.page==='service'||ui.homeSelection)render()
+  render({background:true,alertsOnly:!showsResources()&&ui.page!=='service'&&!ui.homeSelection})
  }
 }
 async function readPush(){
@@ -490,7 +516,7 @@ async function changePush(){
 async function sync(){
  try{if(ui.recovery)await db.init();else await db.refresh();ui.recovery=false;ui.read=new Date();ui.failed=''}
  catch(e){ui.failed=e.message;throw e}
- finally{render()}
+ finally{render({background:true})}
  notebook.start(adapter)
  await Promise.all([exchangeDot(),calendar.refresh(adapter),notebook.refresh().catch(()=>{})])
  if(ui.page==='service')await serviceInfo()
@@ -500,15 +526,16 @@ function go(page,tab='overview',selection=null){
  notebook.leave()
  modal.close()
  shell.reset()
+ const samePage=app.dataset.page===page
  ui.page=page
  ui.homeSelection=selection
  if(page==='service')ui.serviceTab=tab
+ if(page==='notes')notebook.enter()
  document.title=sections[page][0]+' · Мастер-апп'
  render()
  window.scrollTo(0,0)
- shell.reveal()
- if(page==='notes')notebook.enter()
- else if(page==='service')serviceInfo().catch(failure)
+ if(samePage)shell.reveal()
+ if(page==='service')serviceInfo().catch(failure)
  else if(showsResources())updateHealth(page==='rental').catch(failure)
 }
 function openHomeGroup(button){
@@ -583,6 +610,7 @@ function exchangeDot(){
  if(!ui.live||ui.recovery)return Promise.resolve()
  const run=async()=>{
   if(ui.recovery)return
+  const before=db.state
   try{
    const report=await syncDot(db,adapter)
    ui.dot={...report,at:new Date()}
@@ -590,7 +618,7 @@ function exchangeDot(){
    ui.dot={...ui.dot,failed:true}
    console.warn('Не удалось завершить обмен dot.',e.status??'')
   }
-  if(!ui.recovery)render()
+  if(!ui.recovery)render({background:true,alertsOnly:before===db.state&&ui.page!=='home'&&ui.page!=='log'&&!ui.homeSelection})
  }
  exchange=exchange.then(run,run)
  return exchange
@@ -653,14 +681,11 @@ const actions={
  search,conflict,receive,
  alerts:()=>show('Требует внимания',attention(db.state,ui,true).html),
  connect:()=>login(),probe:confirmProbe,pair,
- signin:()=>guarded(async()=>{cancelPair();await connect()},'Переход к Яндекс ID…'),
+ signin:()=>guarded(async()=>{cancelPair();await connect($('#remember-device')?.checked===true)},'Переход к Яндекс ID…'),
+ retrySession:()=>location.reload(),
+ returnToApp:()=>location.replace(redirect),
  demo:()=>{sessionStorage.setItem('masterapp.mode','demo');sessionStorage.removeItem('masterapp.target');location.replace(redirect)},
- logout:()=>{
-  finance.logout()
-  ui.pushOperation?.abort()
-  try{localStorage.removeItem(quickLoginKey)}catch{}
-  sessionStorage.removeItem('masterapp.mode');sessionStorage.removeItem('masterapp.target');location.replace(redirect)
- },
+ logout:()=>guarded(()=>logout()),
  quickLogin:()=>{
   if(!ui.live)return
   if(ui.quickLogin)localStorage.removeItem(quickLoginKey)
@@ -757,24 +782,15 @@ function route(){
 }
 async function start(){
  const mode=sessionStorage.getItem('masterapp.mode')
+ let access
  if(isCallback()){
   if(awaitingPair()){
    try{return receipt(await completePair(redirect))}
    catch(e){return welcome(e.message)}
   }
   try{
-   adapter=await openDisk()
+   access=await openDisk(revoked)
   }catch(e){sessionStorage.removeItem('masterapp.mode');return welcome(e.message)}
-  ui.live=true
-  sessionStorage.setItem('masterapp.mode','disk')
-  db=new Store(adapter)
-  try{await db.init()}
-  catch(e){ui.recovery=true;ui.failed='Не удалось открыть рабочий журнал. '+e.message}
- }else if(mode==='disk' && performance.getEntriesByType('navigation')[0]?.type==='reload'){
-  cancelPair()
-  rememberRoute()
-  sessionStorage.removeItem('masterapp.mode')
-  return connect().catch(e=>welcome(e.message))
  }else if(mode==='demo'&&!/^#(?:task|calendar)\//.test(location.hash)){
   adapter=new Demo()
   db=new Store(adapter)
@@ -783,10 +799,40 @@ async function start(){
  }else{
   cancelPair()
   rememberRoute()
-  if(ui.quickLogin&&performance.getEntriesByType('navigation')[0]?.type!=='back_forward'){
-   return connect().catch(e=>welcome(e.message))
+  try{access=await restoreDisk(revoked)}
+  catch(e){
+   sessionStorage.removeItem('masterapp.mode')
+   if(!e.retry)return welcome(e.message)
+   ui.retrying=true
+   app.innerHTML='<div class="welcome"><section class="glass"><div class="signin">'+
+    '<h1>Мастер-апп</h1><p role="alert">'+esc(e.message)+'</p>'+
+    btn('retrySession','Повторить','primary')+btn('logout','Выйти','textlink')+'</div></section></div>'
+   window.addEventListener('online',()=>{if(!ui.ending)location.reload()},{once:true})
+   return
   }
-  return welcome()
+  if(!access){
+   const type=performance.getEntriesByType('navigation')[0]?.type
+   sessionStorage.removeItem('masterapp.mode')
+   if((mode==='disk'&&type==='reload')||(ui.quickLogin&&type!=='back_forward')){
+    return connect().catch(e=>welcome(e.message))
+   }
+   return welcome()
+  }
+ }
+ if(access){
+  adapter=access.disk
+  ui.sessionId=access.id
+  ui.live=true
+  if(access.id){
+   ui.quickLogin=false
+   try{localStorage.removeItem(quickLoginKey)}catch{}
+  }
+  sessionStorage.setItem('masterapp.mode',access.id?'remembered':'disk')
+  db=new Store(adapter)
+  try{await db.init()}
+  catch(e){ui.recovery=true;ui.failed='Не удалось открыть рабочий журнал. '+e.message}
+  if(ui.ending)return
+  if(access.id&&!await isCurrentSession(access.id))return leaveSession()
  }
  ui.dotRead=new Set()
  ui.dotDoneSince=new Date().toISOString()
@@ -796,6 +842,7 @@ async function start(){
  }catch{}
  if(!ui.recovery)ui.read=new Date()
  go(ui.recovery?'service':'home')
+ if(access?.notice)toast(access.notice)
  if(!ui.recovery){calendar.refresh(adapter,true);notebook.start(adapter)}
  if(!ui.recovery)route()
  if(!ui.recovery)exchangeDot()
@@ -844,8 +891,15 @@ async function start(){
    check()
   })
   window.addEventListener('online',check)
+  // Revalidate a frozen page before it can show the previous account again.
+  window.addEventListener('pagehide',e=>{
+   if(e.persisted){
+    document.body.hidden=true
+    sessionStorage.removeItem('masterapp.mode')
+   }
+  })
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
   setInterval(check,60000)
  }
 }
-start().catch(e=>{app.innerHTML='<div class="splash">Не удалось открыть приложение. '+esc(e.message)+btn('logout','Повторить','outline')+'</div>'})
+start().catch(e=>{app.innerHTML='<div class="splash">Не удалось открыть приложение. '+esc(e.message)+btn('retrySession','Повторить','outline')+'</div>'})

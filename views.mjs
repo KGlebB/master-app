@@ -18,14 +18,13 @@ export {staleReport}
 
 export const eventTitle=(e,task)=>agents[task?.owner]&&e.kind==='task'?e.title.replace(/^Задача · /,'Поручение · '):e.title
 export function events(items,state,compact=false){
- const day=today(state.settings)
+ const day=compact?today(state.settings):null
  return items.map(e=>{
   const task=state.tasks.find(t=>t.id===e.taskId)
   const agent=agents[task?.owner]
   const status=e.changes?.status
   const kind=task?.status==='waiting'?'wait':(status||task?.status)==='done'?'done':'doing'
-  const when=dateTime(e.at)
-  const time=compact?new Date(e.at).toLocaleString('ru',{timeZone:state.settings.timeZone||undefined,...(dateInZone(e.at,state.settings)===day?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short'})}):when
+  const time=compact?new Date(e.at).toLocaleString('ru',{timeZone:state.settings.timeZone||undefined,...(dateInZone(e.at,state.settings)===day?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short'})}):dateTime(e.at)
   const subject=(e.author==='dot'?'dot':e.author==='chatgpt'?'ChatGPT':'Владелец')+(task&&['event','report'].includes(e.kind)?' · '+task.title:'')
   const label=eventTitle(e,task)
   const [symbol,style]=e.kind==='project'?['FolderOpen','folder']:agent?['Bot','agent']:task?['SquareCheckBig','personal']:['Activity','doing']
@@ -40,7 +39,7 @@ export function attention(state,ui,full=false){
  const day=today(state.settings)
  const time=clockTime(state.settings)
  const notifyDot=dotFilter(state,ui.health?.dotDoneSince||ui.dotDoneSince,ui.dotRead)
- const items=ordered(state.tasks.filter(t=>t.owner==='dot'?notifyDot(t):isAttention(t,day,time)))
+ const items=state.tasks.filter(t=>t.owner==='dot'?notifyDot(t):isAttention(t,day,time))
  const warnings=state.conflicts.filter(c=>!isDotConflict(state,c)).map(c=>btn('conflict',icon('TriangleAlert')+'Выбрать версию поля','notice',c.id))
  if(ui.calendar?.unread)warnings.push(btn('calChanges',icon('CalendarDays')+'Изменения расписания ПсковГУ · '+ui.calendar.unread,'notice'))
  if(ui.calendar?.conflicts?.length)warnings.push(btn('calConflicts',icon('TriangleAlert')+'Выбрать версию записи календаря','notice'))
@@ -61,15 +60,20 @@ export function attention(state,ui,full=false){
  if(ui.failed||issues.worker)warnings.push(btn('go',icon('CircleAlert')+'Ошибка сервиса','notice','service'))
  if(issues.copies)warnings.push(btn('serviceTab',icon('CircleAlert')+'Проверьте резервные копии','notice','backups'))
  if(ui.pushError)warnings.push(btn('serviceTab',icon('CircleAlert')+'Проверьте push-уведомления','notice','settings'))
- const lines=items.map(t=>{
+ function taskNotice(t){
   const [kind,reason,symbol]=t.owner==='dot'?
    (t.status==='done'?['done','dot выполнил поручение','CheckCheck']:['wait','dot ждёт вашего ответа','MessagesSquare']):
    t.status==='error'?['late','Ошибка','CircleAlert']:pastDue(t.due,day,time)?['late','Срок истёк · '+dueText(t.due,day).toLowerCase(),'Clock3']:['doing','Срок сегодня','CalendarDays']
   const projects=full&&placementOf(t)?esc(scopeName(state,placementOf(t))):''
   return btn('editTask','<span class="round '+kind+'">'+icon(symbol)+'</span><span class="eventbody"><strong>'+esc(t.title)+'</strong><small class="'+kind+'">'+esc(reason)+'</small>'+(projects?'<small>'+projects+'</small>':'')+'</span>'+icon('ChevronRight','sm'),'notice',t.id)
- })
- const data=warnings.concat(lines)
- return {n:data.length,rental,html:data.slice(0,full?undefined:2).join('')||empty('Всё в порядке','CheckCheck')}
+ }
+ // The header and Home use the count. Sort and format rows only on demand.
+ return {n:warnings.length+items.length,rental,get html(){
+  const limit=full?Infinity:2
+  const lines=warnings.slice(0,limit)
+  const tasks=lines.length<limit?ordered(items).slice(0,limit-lines.length).map(taskNotice):[]
+  return lines.concat(tasks).join('')||empty('Всё в порядке','CheckCheck')
+ }}
 }
 function home(state,ui,alerts){
  const important=alerts.n?plural(alerts.n,['уведомление','уведомления','уведомлений']):'Всё в порядке'
@@ -124,7 +128,7 @@ function logPage(state,ui){
   btn('agentHelp',icon('CircleHelp')+'Как работает '+esc(agent.name),'textlink',agentId)+'</div>'+
   exchangePanel(ui)+fixes.join('')+contents+'</section>'
 }
-export function dashboard(state,ui){
+export function dashboard(state,ui,{mainOnly=false}={}){
  if(ui.recovery)return '<main class="recovery"><header><h1>Состояние сервиса</h1></header><div class="warning">'+esc(ui.failed)+
  btn('refresh','Повторить','textlink')+btn('connect','Войти заново','textlink')+'</div><article>'+servicePage(state,ui)+'</article></main>'
  const alerts=attention(state,ui)
@@ -132,7 +136,8 @@ export function dashboard(state,ui){
  const action=({home:['create','Создать'],calendar:['calNew','Добавить дело'],plan:['create','Создать'],notes:['noteNew','Новая заметка'],finance:['financeRefresh','Обновить'],log:['addEvent','Добавить запись']})[page]||['refresh','Обновить']
  const content=ui.homeSelection?selectionPage(state,ui):
   ({home,calendar:calendarPage,plan:planning,notes:notesPage,finance:()=>'<div id="finance"></div>',log:logPage,service:servicePage,rental:rentalPage})[page](state,ui,alerts)
- return navigation(ui)+'<main>'+pageHeader(ui,action,alerts,page==='home'?calendarHeading(state,ui):null)+
+ const body=pageHeader(ui,action,alerts,page==='home'?calendarHeading(state,ui):null)+
  (ui.failed?'<div class="warning">'+esc(ui.failed)+btn('refresh','Повторить','textlink')+(ui.live?btn('connect','Войти заново','textlink'):'')+'</div>':'')+
- '<article>'+content+'</article></main>'
+ '<article>'+content+'</article>'
+ return mainOnly?body:navigation(ui)+'<main>'+body+'</main>'
 }

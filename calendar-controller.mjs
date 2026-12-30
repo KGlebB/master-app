@@ -125,7 +125,11 @@ export function calendarController({ui,modal,show,render,guarded,toast,go,state}
     Object.assign(cal,readSchedule(source.schedule,source.status))
     cal.error=''
    }catch(e){cal.error='Календарь не удалось обновить. '+(e instanceof SyntaxError?'Проверьте формат данных.':e.message)}
-   finally{cal.loading=false;collect();render()}
+   finally{
+    cal.loading=false
+    collect()
+    render({background:true,alertsOnly:ui.page!=='home'&&ui.page!=='calendar'})
+   }
   })()
   try{await refreshing}finally{refreshing=null}
  }

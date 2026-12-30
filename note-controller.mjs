@@ -314,11 +314,9 @@ export function noteController({ui,dialog,modal,show,toast,guarded,render}){
   start,actions,refresh,
   get open(){return dialog.open},
   enter(){
-   if(book.archive||book.query){
-    book.archive=false
-    book.query=''
-    render()
-   }
+   // go() draws the list once, after these filters are reset.
+   book.archive=false
+   book.query=''
    loadEditor().catch(()=>{})
    refresh().catch(()=>{})
   },
